@@ -147,15 +147,21 @@ rows. A change the reviewer cannot see is a change they cannot catch.
 
 **4.5 The edit must be re-runnable and reversible.**
 Editing a guide again must be safe. Previous work is never silently thrown
-away, and an interrupted run costs at most the guides in flight.
+away, and an interrupted run costs at most the guides in flight. A call that
+fails part-way does not lose what had already arrived (4.13), and a redo that
+fails leaves a guide that was already Edited or Final as it was.
 
 **4.6 Nothing is paid for twice.**
 The only thing in this tool that spends usage is the edit call. One guide is
 one call. The page never asks Claude to do what it can do itself (stripping
 stage cues, capitalizing sentence starts, finding a verse in the text), never
 asks for text it already has (a verse is returned as two short anchors, not
-re-typed), and never makes a second call for a guide except a single retry
-when the answer could not be read. A guide's written script, when it has one,
+re-typed), and never makes a second call for a guide by itself (4.13). When a
+call stopped part-way, the next one a person asks for sends only the part of
+the transcript not yet covered. The answer is asked for in the leanest form
+that carries it: one short row per change, with no field names and nothing
+the page can work out for itself, because the time a guide takes is the time
+Claude spends writing. A guide's written script, when it has one,
 travels in that same one call: only the written script matched to that guide
 is sent, never the library. A full-rewrite fallback is not allowed: it
 costs a whole transcript's worth of output and hides the edit table.
@@ -266,6 +272,27 @@ glossary is shared with the whole team and is not removed when a book is
 cleared or deleted. Writing down, adding up and approving are all done by the
 page: none of it calls Claude (4.6).
 
+**4.13 A failed edit says why, keeps what arrived, and is never repeated
+behind the reader's back.**
+The page asks Claude about a guide only when a person asks. If a call fails,
+the card says what failed in plain words, and nothing is asked again
+automatically: a hidden second call doubles the wait and the cost, and can
+fail the same way. The pass moves on to the next guide, or stops if the cause
+would fail every guide that remains (permission withdrawn, a usage limit, a
+lost sign-in).
+
+An answer that arrives damaged or cut short is read for everything in it that
+is whole. One unreadable row costs that row, and the card says how many. If
+the answer stopped before the end of the transcript, the guide is not marked
+Edited: what arrived is kept, and asking again continues from where it
+stopped.
+
+Each attempt is recorded with the guide: when, how long it took, how much
+came back, and how it ended. The record stays after a later success, so a
+slow or failing pass can be explained afterwards instead of guessed at. The
+page never sets a time limit of its own on a call; the platform already ends
+one that runs too long.
+
 ## 5. The editing instructions
 
 The editing behaviour lives in `src/app/09-prompts.js`. It is the heart of the
@@ -306,6 +333,13 @@ its period, each verse is located from the short anchors Claude returns, and
 each reference is checked (4.10). Every local change is a row in the change
 table.
 
+The answer comes back as plain rows, one change to a line, in the order of
+the transcript, not as one JSON document. A JSON answer is all-or-nothing:
+one unescaped quotation mark discards every change in it. Rows have no field
+names to write, nothing to escape, and a cut-off answer keeps every row
+before the cut. The one-line summary on each card is counted by the page from
+those rows, not written by the model.
+
 The line between local and model is judgment: anything with one right answer
 (a space, a capital on "Jesus") is code; anything that depends on meaning
 (where a run-on breaks, whether a comma is a splice, which word was misheard,
@@ -331,9 +365,13 @@ This is the published format, taken from the Luke 1 model:
   `verse 3` — never in number words or a mix such as `Isaiah thirty-five:1`.
   The words "chapter" and "verse" stay where they were spoken. This changes
   how a number is written, not what was said. Other numbers stay as spoken.
-- A guide pulled from Descript is named from its project:
-  `ED_Isaiah_24_Jones_v1_DS` becomes `Isaiah – Chapter 24`. A project name
-  that does not start with a Bible book is kept exactly as it is.
+- A guide pulled from Descript keeps its project's name exactly:
+  `ED_Isaiah_24_Jones_v1_DS` stays `ED_Isaiah_24_Jones_v1_DS`, so it matches
+  the name the CMS expects without retyping. The page reads the book and
+  chapter out of that name for its own checks (4.9, 4.10) and never rewrites
+  it. If two projects in one book have the same name, the later arrival is
+  numbered: `name (2)`. Guides pulled under the earlier rule keep the names
+  they have until a person asks for their Descript names back.
 
 The point of the bolding is so it is obvious at a glance where scripture is
 used. That is a review feature as much as a publishing one.
