@@ -12,7 +12,7 @@ Claude artifact: one web page, opened inside Claude.
 > [One source of truth](#one-source-of-truth).
 
 **Live tool:** [The Scriptorium](https://claude.ai/artifact/FraE4AkPkEJNUrsuoABCRp),
-version 1.7.0, published 2026-11-25. It opens for members of the Through the Word organization on
+version 1.8.0, published 2026-12-01. It opens for members of the Through the Word organization on
 Claude. This is the one published copy; see [Publishing](#publishing).
 
 ---
@@ -68,7 +68,9 @@ Each audio guide moves through four stages, and each has one name:
 2. **Pull the audio guides from Descript.** Click **Pull from Descript**, open
    the book's folder in the TTW Drive, tick the audio guides you want, and
    pull them. Each gets a card with its 1st Draft Transcript and its timed
-   captions. Nothing in Descript is changed. You can also paste a transcript
+   captions, and keeps the exact name its project has in Descript. Guides
+   pulled before 1.8.0 can take their Descript names back with **Use Descript
+   names** at the top of the book. Nothing in Descript is changed. You can also paste a transcript
    into a card by hand. Then name the book and list the names the speaker
    uses that Descript is likely to mangle.
 3. **Check the match.** Each card says which written script it is matched to,
@@ -198,6 +200,14 @@ handed to the edit pass with each later guide. None of it calls Claude.
   that is about 1,300 and a few thousand, still well inside the 25,000.
 
 ### Known limits
+
+- **An edit that fails is not tried again by the page.** The card says why in
+  plain words and keeps what had arrived. **Try again** carries on from where
+  the answer stopped. Each try is listed on the card, with how long it took.
+  A pass stops by itself when the cause would fail every remaining guide
+  (for example, too many requests at once).
+- **Two guides are edited at a time, at most.** Claude runs only a couple of
+  calls at once for one person, so asking for more only makes a queue.
 
 - **Books are shared, not live.** Everyone sees the same books, but a book is
   read when you open it. If two people type in the same guide at the same
@@ -361,6 +371,7 @@ src/
     18-glossary.js    the glossary: what each approved guide showed, what a person approved, and what the edit pass is given (4.12)
     19-export.js      downloading the Final Transcripts as a PDF or a web page; the PDF is written here, with no library
     20-drive-folder.js  sending the Google Doc, caption files, PDF and web page to one Drive folder the reader names (4.11)
+    21-edit-run.js    the one queue every edit goes through: the main button, Try again, Redo and Stop (4.13)
     17-events.js      event delegation, shortcuts, start-up — last in the manifest
 test/
   captions.test.js         checks the caption rules (SOURCE-OF-TRUTH 4.7)
@@ -375,6 +386,8 @@ test/
   export.test.js           checks the PDF and web-page downloads: every word in order, and a well-formed PDF
   script-status.test.js    checks the badge and count that say whether a written script was used (4.9)
   drive-folder.test.js     checks sending a book's files to one Google Drive folder (4.11)
+  descript-names.test.js   checks that guides pulled earlier can take their Descript names back, and nothing else changes (6)
+  edit-run.test.js         checks the edit pass: one call per guide, what arrived is kept, one queue, Stop, the record of each try (4.5, 4.6, 4.13)
   whole-page.js            not a test: loads the whole page against a stand-in store, for the two files above
 build.js              reassembles src/ into dist/index.html
 dist/index.html       the built artifact — what actually gets published
@@ -409,6 +422,8 @@ node test/many-files.test.js  # check each kind of file, and many at once
 node test/export.test.js      # check the PDF and web-page downloads
 node test/script-status.test.js  # check the written-script badge and count
 node test/drive-folder.test.js   # check sending to one Google Drive folder
+node test/descript-names.test.js # check taking Descript names back on guides pulled earlier
+node test/edit-run.test.js       # check the edit pass: one call, what arrived is kept, one queue
 ```
 
 No dependencies. Node is only used to copy text around and run the checks.
@@ -465,6 +480,7 @@ was published from. `git show v1.0.0:dist/index.html` gets you back to it.
 
 | Tag | What it is |
 |---|---|
+| `v1.8.0` | Pulled guides keep their Descript names. The edit pass asks Claude once per guide, keeps what arrived when a call fails, says why, and runs one queue with a Stop that works. A leaner answer, so each guide takes less time. Published 2026-12-01. |
 | `v1.7.0` | Everything for a book into one Google Drive folder: the Google Doc, caption files, PDF and web page, the kinds ticked by the reader. Published 2026-11-25. |
 | `v1.6.1` | The Glossary's waiting list in two parts: misheard words to approve, and names from written scripts folded away. Published 2026-11-25. |
 | `v1.6.0` | The Final Transcripts as a PDF or a web page, for the book or for each guide, and a badge on every guide saying whether a written script was used. Published 2026-11-25. |

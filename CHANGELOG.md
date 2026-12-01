@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.8.0 — guides that failed with "error", a quicker edit, and Descript names kept (2026-12-01)
+
+`SOURCE-OF-TRUTH.md` was amended first, in its own commit: 4.13 is new (a failed edit says why, keeps what arrived, and is never repeated behind the reader's back), 4.5 and 4.6 say what that means for a redo and for cost, section 5 says the answer comes back as plain rows, and section 6 says a pulled guide keeps its Descript name. The artifact's connector list does not change. The edit pass still uses the same model.
+
+Published 2026-12-01.
+
+The guides that failed
+- **The page no longer asks Claude a second time by itself.** Before, a guide whose answer could not be read was sent again without a word, the first answer was thrown away, and the guide held up the queue for about two calls before showing "error". Now each guide is one call.
+- **What arrived is kept.** An answer that is cut short, or a call that drops part-way, is read for everything whole in it. The card says how far it got. **Try again** sends only the part of the transcript not yet covered, and the two parts are put together.
+- **One bad line costs that line.** The answer now comes as plain rows, one change per line, not one block that is all or nothing. A line the page cannot read is listed on the card and not applied; the rest goes ahead.
+- **Each failure says why**, in plain words, and each try is kept on the card: when, how long, how it ended. A later success does not erase it. This is the record that was missing when the team reported the failures.
+- **A redo that fails leaves an Edited or Final guide as it was**, still in the Google Doc, with a note that the redo did not finish.
+
+Quicker
+- **A leaner answer.** The time a guide takes is the time Claude spends writing, and about a third of the old answer was field names and punctuation. Rows carry none of that, and the one-line summary is now counted by the page.
+- **One queue.** The main button, Try again and Redo all go through it, never more than the Speed setting at once. Before, card retries ran on top of a pass and slowed everything.
+- **A pass stops by itself** when the cause would fail every remaining guide, and says what to do, in place of failing each one in turn.
+- While a guide is being edited its card shows seconds passed and characters received.
+
+Buttons that tell the truth
+- **Stop** stops every call in flight and empties the queue, including retries started from a card.
+- A second click on the main button does not start a second pass.
+- Nothing can leave the page stuck on "Editing…".
+
+Descript names
+- **A guide pulled from Descript keeps its project's name exactly**, so it matches the CMS without retyping. Two projects with the same name in one book: the later one is numbered, `name (2)`.
+- The page still reads the book and chapter out of such names for its own checks; it never rewrites them.
+- **Use Descript names (N)**, at the top of a book, gives guides pulled earlier their Descript names back. It asks first, and changes the name and nothing else.
+
+Checked before publishing
+- 281 checks across fourteen test files. New: `edit-run.test.js`, `descript-names.test.js`.
+- Against saved copies of the live books, numbers only: every saved answer rewritten as rows gives the same result as before; cut at several points and carried on, the joined result equals the uncut one.
+- The new instructions were sent to the model on three real guides and the answers run through the page.
+- Not run from the live page itself: the first pass made there is the last check.
+
 ## 1.7.0 — everything for a book into one Google Drive folder (2026-11-25)
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit: 4.11 now lets the tool add new files to a Drive folder the reader names. It still never edits, moves or deletes a file it did not just create. None of this calls Claude (4.6). The artifact's connector list does not change.
