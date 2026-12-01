@@ -143,17 +143,31 @@
     return out;
   }
 
-  // What a guide is about, from its name and the book's title: "Luke – Chapter 24" → { book: 'Luke', chapter: 24 }.
+  // A guide pulled from Descript keeps its project's name exactly (SOURCE-OF-TRUTH 6), so the page has to read
+  // "ED_Isaiah_24_Jones_v1_DS" and "mark_1_langham_v1" the way it reads "Isaiah – Chapter 24". This is a guide's
+  // name as the readers below take it: a leading "ED" is skipped and each underscore is a space between words.
+  // It is only ever read. Nothing that comes out of it is put back as the guide's name.
+  function guideTitleText(name) { return String(name == null ? '' : name).replace(/^\s*ED[_ ]+/i, '').replace(/_+/g, ' '); }
+
+  // What a guide is about, from its name and the book's title: "Luke – Chapter 24" → { book: 'Luke', chapter: 24 },
+  // and the same from "luke_24_langham_v1". An introduction ("matthew_0_jones_intro_v1") has no chapter: 0.
   function guideRef(s) {
     // A book counts only when the name is plainly about it: "Luke – Chapter 24", "Luke 24", "Luke" — not "Acts of Kindness".
     function aboutBook(text) {
       var f = findBook(text);
       return (f && !String(text).slice(0, f.start).trim() && /^\s*(?:$|[-–—:,(]|\d|chapters?\b|intro|conclusion)/i.test(String(text).slice(f.end))) ? f : null;
     }
-    var name = String((s && s.name) || ''), inName = aboutBook(name), found = inName || aboutBook(state.bookTitle), out = { book: found ? found.book : '', chapter: 0 };
-    var ch = /\bchapter\s+(\d{1,3})\b/i.exec(name) || /^\s*(?:psalms?|ps\.?)\s+(\d{1,3})\b/i.exec(name);
-    if (!ch && inName) ch = /^\s*[-–—:,]?\s*(\d{1,3})\b/.exec(name.slice(inName.end));
-    if (ch) out.chapter = Number(ch[1]);
+    function read(text) {
+      var inName = aboutBook(text);
+      var ch = /\bchapter\s+(\d{1,3})\b/i.exec(text) || /^\s*(?:psalms?|ps\.?)\s+(\d{1,3})\b/i.exec(text);
+      if (!ch && inName) ch = /^\s*[-–—:,]?\s*(\d{1,3})\b/.exec(text.slice(inName.end));
+      return { inName: inName, chapter: ch ? Number(ch[1]) : 0, says: !!(inName || ch) };
+    }
+    var got = read(guideTitleText(s && s.name));
+    // A name that gives neither a book nor a chapter — a CMS title typed over it, say — gives way to the name of
+    // the Descript project the guide was pulled from, before the book's title is tried.
+    if (!got.says && s && s.descriptName) got = read(guideTitleText(s.descriptName));
+    var found = got.inName || aboutBook(state.bookTitle), out = { book: found ? found.book : '', chapter: got.chapter };
     if (out.book && CHAPTERS[out.book] === 1) out.chapter = 1;
     return out;
   }
@@ -173,7 +187,7 @@
   // One entry per verse of a guide: { issues: [sentence], suggestions: [{ ref, why }], confirmed: '' | 'written' }.
   function refChecks(s) {
     var verses = (s && s.verses) || [];
-    var key = [s.name, state.bookTitle].concat(verses.map(function (v) { return [v.canonical, v.reference, v.written, v.byHand ? 1 : 0].join('\u0001'); })).join('\u0002');
+    var key = [s.name, s.descriptName, state.bookTitle].concat(verses.map(function (v) { return [v.canonical, v.reference, v.written, v.byHand ? 1 : 0].join('\u0001'); })).join('\u0002');
     var memo = refMemo[s.id];
     if (memo && memo.key === key) return memo.result;
     var guide = guideRef(s), context = null;

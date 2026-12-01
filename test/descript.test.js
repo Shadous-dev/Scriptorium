@@ -39,13 +39,15 @@ function makePage(mcp) {
     function touchBook() { state.touchedAt = 1; }
   `;
   const api = new Function('page', 'mcp', helpers + src + `
-    return { naturalCompare, toolText, toolData, descriptProblem, isAccessProblem, openPull, pullOpenFolder, pullPick, pullPickAll, pullStart, pullStop, renderPull, scriptNameFromDescript, bookTitleFromFolder, descriptVariant,
+    return { naturalCompare, toolText, toolData, descriptProblem, isAccessProblem, openPull, pullOpenFolder, pullPick, pullPickAll, pullStart, pullStop, renderPull, placeFromDescript, bookTitleFromFolder,
              get pull() { return pull; }, get state() { return state; }, setBook: function (b) { bookId = b; } };`)(page, mcp);
   // Copy the live getters themselves (Object.assign would copy their values once, and `pull` changes).
   return Object.defineProperties(page, Object.getOwnPropertyDescriptors(api));
 }
 
-// A stand-in Descript: two folders, three audio guides in one of them, one with no transcript.
+// A stand-in Descript: two folders, three audio guides in one of them, one with no transcript. A second folder
+// holds another version of one chapter, and two more projects named as an earlier one is: once exactly, once
+// in other capitals.
 function makeDescript(opts) {
   opts = opts || {};
   const calls = [];
@@ -54,9 +56,11 @@ function makeDescript(opts) {
     { id: 'p2', name: 'ED_Ruth_2_Sample_v1_DS', updated_at: '2026-01-02T00:00:00.000Z', folder_path: 'Teacher/ruth-project' },
     { id: 'p1', name: 'ED_Ruth_1_Sample_v1_DS', updated_at: '2026-01-01T00:00:00.000Z', folder_path: 'Teacher/ruth-project' },
     { id: 'p1b', name: 'ED_Ruth_1_Sample_v2_DS (TEACHER UPDATE)', updated_at: '2026-01-04T00:00:00.000Z', folder_path: 'Teacher/versions' },
+    { id: 'p1c', name: 'ED_Ruth_1_Sample_v1_DS', updated_at: '2026-01-06T00:00:00.000Z', folder_path: 'Teacher/versions' },
+    { id: 'p1d', name: 'ed_ruth_1_sample_V1_ds', updated_at: '2026-01-07T00:00:00.000Z', folder_path: 'Teacher/versions' },
     { id: 'loose', name: 'Recording Session', updated_at: '2026-01-05T00:00:00.000Z' }
   ];
-  const text = { p1: 'welcome back my friends\n\nruth chapter one\n', p1b: 'welcome back again\n', loose: 'testing one two\n', p2: 'in the days when the judges ruled\n', p10: '' };
+  const text = { p1: 'welcome back my friends\n\nruth chapter one\n', p1b: 'welcome back again\n', p1c: 'welcome back once more\n', p1d: 'and welcome back\n', loose: 'testing one two\n', p2: 'in the days when the judges ruled\n', p10: '' };
   const json = (obj) => ({ content: [{ type: 'text', text: JSON.stringify(obj) }], payload: obj });
   const plain = (str) => ({ content: [{ type: 'text', text: str }], payload: str });
   return {
@@ -133,7 +137,7 @@ test('pulling: each audio guide becomes a script with its transcript and caption
   assert.strictEqual(page.pull.step, 'pulling');
   await until(() => page.pull.step === 'done', 5000);
   const scripts = page.state.sections;
-  assert.deepStrictEqual(scripts.map((s) => [s.name, s.descriptId]), [['Ruth – Chapter 1', 'p1'], ['Ruth – Chapter 2', 'p2']]);
+  assert.deepStrictEqual(scripts.map((s) => [s.name, s.descriptId]), [['ED_Ruth_1_Sample_v1_DS', 'p1'], ['ED_Ruth_2_Sample_v1_DS', 'p2']], 'each guide has its Descript project\'s name, exactly');
   assert.deepStrictEqual(scripts.map((s) => s.descriptName), ['ED_Ruth_1_Sample_v1_DS', 'ED_Ruth_2_Sample_v1_DS'], 'the Descript project each script came from is kept');
   assert.strictEqual(page.state.bookTitle, 'Ruth', 'an untitled book takes the folder\'s name');
   assert.strictEqual(scripts[0].raw, 'welcome back my friends\n\nruth chapter one');
@@ -180,28 +184,17 @@ test('pulling the same audio guide again updates its script instead of adding a 
   assert.ok(/already in this book/.test((page.pullOpenFolder('Teacher/ruth-project'), await until(() => !page.pull.loading, 1000), page.renderPull())));
 });
 
-test('a script is named from its Descript project only when the project starts with a Bible book', async () => {
+test('SOURCE-OF-TRUTH 6: a guide pulled from Descript keeps its project\'s name exactly, whatever the name is', async () => {
   const page = makePage(makeDescript());
-  const named = {
-    'ED_Isaiah_24_Jones_v1_DS': 'Isaiah – Chapter 24',
-    'ED_Job_8_Jones_v1_DS': 'Job – Chapter 8',
-    'romans_16_langham': 'Romans – Chapter 16',
-    'ED_Isaiah_35_Jones_v2_DS (FINAL)': 'Isaiah – Chapter 35',
-    'ED_Psalms_23_Sample_v1_DS': 'Psalm 23',
-    'ED_1Samuel_3_Sample_v1_DS': '1 Samuel – Chapter 3',
-    'ED_2_Kings_5_Sample_v1_DS': '2 Kings – Chapter 5',
-    'ED_John_3_Sample_v1_DS': 'John – Chapter 3',
-    'ED_1John_4_Sample_v1_DS': '1 John – Chapter 4',
-    'ED_Micah_Intro_Sample_v1_DS': 'Micah – Introduction',
-    'ED_Amos_Conclusion_Sample_v1_DS': 'Amos – Conclusion',
-    // found in review: a book of several words was never recognised
-    'ED_Song_of_Songs_3_Sample_v1_DS': 'Song of Songs – Chapter 3',
-    'ED_Song_of_Solomon_8_Sample_v1_DS': 'Song of Solomon – Chapter 8'
-  };
-  Object.keys(named).forEach((from) => assert.strictEqual(page.scriptNameFromDescript(from), named[from], from));
-  // Not a Bible book, or not clear which: the name is kept exactly as Descript has it.
-  ['ED_Science&theBible_5_Langham_v1_DS (FINAL)', 'ED_Science&theBible_Ending', 'TTW KIDS CHAPTER 1', 'Recording Session Nov 27, 12:00 AM', 'ED_Samuel_3_Sample_v1_DS', 'ED_3Kings_2_Sample_v1_DS', 'ED_Isaiah_Jones_v1_DS']
-    .forEach((same) => assert.strictEqual(page.scriptNameFromDescript(same), same, same));
+  // Names that start with a Bible book, which earlier versions rewrote ("Isaiah – Chapter 24"), and names that do not.
+  const names = ['ED_Isaiah_24_Jones_v1_DS', 'ED_Job_8_Jones_v1_DS', 'romans_16_langham', 'ED_Isaiah_35_Jones_v2_DS (FINAL)', 'ED_Psalms_23_Sample_v1_DS', 'ED_1Samuel_3_Sample_v1_DS',
+    'ED_Micah_Intro_Sample_v1_DS', 'matthew_0_sample_intro_v1', 'ED_Song_of_Songs_3_Sample_v1_DS', 'ED_Science&theBible_5_Langham_v1_DS (FINAL)', 'TTW KIDS CHAPTER 1', 'Recording Session Nov 27, 12:00 AM'];
+  for (let i = 0; i < names.length; i++) assert.strictEqual(await page.placeFromDescript({ id: 'n' + i, name: names[i] }, 'welcome back', ''), true, 'a new card');
+  assert.deepStrictEqual(page.state.sections.map((s) => s.name), names, 'not one character is changed');
+  assert.deepStrictEqual(page.state.sections.map((s) => s.descriptName), names, 'and the project each came from is still kept beside it');
+  // Only the spaces around a name go: a name that ends in a space is the same name to the CMS.
+  await page.placeFromDescript({ id: 'spaced', name: '  ED_Ruth_3_Sample_v1_DS ' }, 'welcome back', '');
+  assert.strictEqual(page.state.sections[names.length].name, 'ED_Ruth_3_Sample_v1_DS');
   assert.strictEqual(page.bookTitleFromFolder('3.0) Sample Teacher/isaiah-project'), 'Isaiah');
   assert.strictEqual(page.bookTitleFromFolder('2.0) Sample Teacher/science-and-the-bible-project'), 'Science and the Bible');
   assert.strictEqual(page.bookTitleFromFolder('6.0) Sample /TTW Kids'), 'TTW Kids');
@@ -237,16 +230,50 @@ test('found in review: a folder too long to list in full says so', async () => {
   assert.ok(/Only the first \d+ are listed/.test(page.renderPull()));
 });
 
-test('found in review: two versions of one chapter do not end up with the same name', async () => {
+// Pull one project out of a folder, the way a reader would: open the folder, tick it, pull.
+async function pullOne(page, folder, id) {
+  page.pullOpenFolder(folder); await until(() => !page.pull.loading, 1000);
+  page.pullPick(id, true); page.pullStart(); await until(() => page.pull.step === 'done', 5000);
+}
+
+test('two versions of one chapter each keep their own Descript name, so neither needs a number', async () => {
   const descript = makeDescript(), page = makePage(descript);
   page.openPull(); await until(() => page.pull && !page.pull.loading, 1000);
-  page.pullOpenFolder('Teacher/ruth-project'); await until(() => !page.pull.loading, 1000);
-  page.pullPick('p1', true); page.pullStart(); await until(() => page.pull.step === 'done', 5000);
-  page.pullOpenFolder('Teacher/versions'); await until(() => !page.pull.loading, 1000);
-  page.pullPick('p1b', true); page.pullStart(); await until(() => page.pull.step === 'done', 5000);
-  assert.deepStrictEqual(page.state.sections.map((s) => s.name), ['Ruth – Chapter 1', 'Ruth – Chapter 1 (v2, TEACHER UPDATE)']);
-  assert.strictEqual(page.descriptVariant('ED_Isaiah_24_Jones_v1_DS'), 'v1');
-  assert.strictEqual(page.descriptVariant('TTW KIDS CHAPTER 1'), '');
+  await pullOne(page, 'Teacher/ruth-project', 'p1');
+  await pullOne(page, 'Teacher/versions', 'p1b');
+  assert.deepStrictEqual(page.state.sections.map((s) => s.name), ['ED_Ruth_1_Sample_v1_DS', 'ED_Ruth_1_Sample_v2_DS (TEACHER UPDATE)']);
+});
+
+test('two different projects with the same name: the later arrival is numbered, and names that differ only in capitals count as the same', async () => {
+  const descript = makeDescript(), page = makePage(descript);
+  page.openPull(); await until(() => page.pull && !page.pull.loading, 1000);
+  await pullOne(page, 'Teacher/ruth-project', 'p1');
+  await pullOne(page, 'Teacher/versions', 'p1c');                 // another project, named exactly as the first is
+  assert.deepStrictEqual(page.state.sections.map((s) => [s.name, s.descriptId]), [['ED_Ruth_1_Sample_v1_DS', 'p1'], ['ED_Ruth_1_Sample_v1_DS (2)', 'p1c']]);
+  await pullOne(page, 'Teacher/versions', 'p1d');                 // and a third, the same name in other capitals
+  assert.strictEqual(page.state.sections[2].name, 'ed_ruth_1_sample_V1_ds (3)', 'its own capitals are kept; the number is the next one free');
+  assert.deepStrictEqual(page.state.sections.map((s) => s.descriptName), ['ED_Ruth_1_Sample_v1_DS', 'ED_Ruth_1_Sample_v1_DS', 'ed_ruth_1_sample_V1_ds'], 'the Descript name itself is kept without the number');
+  assert.strictEqual(new Set(page.state.sections.map((s) => s.name.toLowerCase())).size, 3, 'so no two files made from them can collide');
+  // A name somebody typed on another guide counts too, with spaces around it or not.
+  page.state.sections.push({ id: 'typed', name: ' ed_ruth_2_sample_v1_ds ', raw: 'typed in by hand', captions: '', descriptId: '' });
+  await pullOne(page, 'Teacher/ruth-project', 'p2');
+  assert.strictEqual(page.state.sections[4].name, 'ED_Ruth_2_Sample_v1_DS (2)');
+});
+
+test('pulling a guide again never renames it: not a numbered one, and not one a person renamed', async () => {
+  const descript = makeDescript(), page = makePage(descript);
+  page.openPull(); await until(() => page.pull && !page.pull.loading, 1000);
+  await pullOne(page, 'Teacher/ruth-project', 'p1');
+  await pullOne(page, 'Teacher/versions', 'p1c');
+  page.state.sections[0].name = 'Ruth, week one';                 // typed over by hand
+  await pullOne(page, 'Teacher/ruth-project', 'p1');
+  await pullOne(page, 'Teacher/versions', 'p1c');
+  assert.deepStrictEqual(page.state.sections.map((s) => s.name), ['Ruth, week one', 'ED_Ruth_1_Sample_v1_DS (2)'], 'each card is found by its Descript id and keeps the name it has');
+  assert.deepStrictEqual([page.pull.added, page.pull.updated], [0, 1]);
+  assert.deepStrictEqual(page.state.sections.map((s) => s.descriptName), ['ED_Ruth_1_Sample_v1_DS', 'ED_Ruth_1_Sample_v1_DS']);
+  // Renamed in Descript since: the card still keeps its name, and the new project name is kept beside it.
+  assert.strictEqual(await page.placeFromDescript({ id: 'p1c', name: 'ED_Ruth_1_Sample_v3_DS' }, 'welcome back once more', ''), false);
+  assert.deepStrictEqual([page.state.sections[1].name, page.state.sections[1].descriptName], ['ED_Ruth_1_Sample_v1_DS (2)', 'ED_Ruth_1_Sample_v3_DS']);
 });
 
 test('an empty first script is filled rather than left behind', async () => {

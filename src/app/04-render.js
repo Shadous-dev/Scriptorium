@@ -327,6 +327,7 @@
     var dis = loading ? ' disabled' : '';
     var pulling = !!(pull && pull.step === 'pulling');
     var anyCaptions = state.sections.some(function (s) { return s.status === 'edited' && (s.captions || '').trim(); });
+    var renames = loading ? 0 : descriptRenames().length;      // pulled guides whose name is not their Descript project's name
 
     var notice = noticeHtml();
 
@@ -342,7 +343,7 @@
       '<p class="dek">Turn Descript’s 1st Draft Transcript of each audio guide into a clean, accurate Final Transcript — grammar fixed, misheard names caught, nothing about how it sounds changed.</p>' +
       '</header>' +
       '<details class="tip"><summary>How this works</summary><ol>' +
-      '<li>Click <strong>Pull from Descript</strong> and pick the audio guides to bring in. Each gets a card below, with its <strong>1st Draft Transcript</strong> (what Descript heard) and its timed captions. Or paste a transcript into a card by hand — use <strong>+ Add Guide</strong> for as many as the plan needs.</li>' +
+      '<li>Click <strong>Pull from Descript</strong> and pick the audio guides to bring in. Each gets a card below, named exactly as its Descript project is, with its <strong>1st Draft Transcript</strong> (what Descript heard) and its timed captions. Or paste a transcript into a card by hand — use <strong>+ Add Guide</strong> for as many as the plan needs.</li>' +
       '<li>List any names or terms Descript’s AI likely misheard under <strong>Words to Search For</strong>. Terms the team has approved in the <strong>Glossary</strong> (on the front page) are passed along by themselves.</li>' +
       '<li>If the teacher’s <strong>written script</strong> has been added (front page › Written Scripts), each card says which one it is matched to. It is a reference only: evidence for a misheard word, a question mark, or where a sentence ends. The transcript is never changed to match it.</li>' +
       '<li>Click <strong>Edit All Guides</strong> to fix grammar, catch misheard words, and flag anything that still doesn’t make sense. The result is the <strong>Edited Transcript</strong>. Bible verses and their references come back in <strong>bold</strong> — their wording is left alone apart from misheard words, which are listed separately. Each finished guide is saved on its own, so you can stop and resume anytime.</li>' +
@@ -363,6 +364,7 @@
       '<button type="button" class="btn btn-quiet-danger" data-action="clear-all"' + (loading || editRunning || pulling || clearing || !hasAnything ? ' disabled' : '') + '>' + (clearing ? 'Clearing…' : 'Clear All') + '</button>' +
       (anyCollapsible ? '<button type="button" class="btn btn-ghost btn-sm" data-action="collapse-edited"' + dis + '>Collapse edited</button>' : '') +
       (anyCollapsed ? '<button type="button" class="btn btn-ghost btn-sm" data-action="expand-all"' + dis + '>Expand all</button>' : '') +
+      (renames || renaming ? '<button type="button" class="btn btn-ghost btn-sm" data-action="descript-names" title="Give each guide pulled from Descript its project’s exact name, to match the CMS. You are asked first."' + (editRunning || pulling || clearing || renaming ? ' disabled' : '') + '>' + (renaming ? 'Saving names…' : 'Use Descript names (' + renames + ')') + '</button>' : '') +
       '</div>' +
       '<p class="status-line">' + esc(statusSummary()) + '</p>' +
       '<p class="save-state' + (saveLabel === 'Saving…' ? ' is-saving' : '') + '" id="save-state">' + esc(saveLabel) + '</p>' +

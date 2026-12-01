@@ -44,7 +44,7 @@ function makePage() {
     function noticeHtml() { return ''; } function renderSkeleton() { return ''; } function versionLine() { return ''; } function renderModal() { return ''; }
     function newSection() { return { id: 'n' + state.sections.length, name: '', raw: '', captions: '', descriptId: '' }; }
     ${source}
-    return { state, store, log, textSketch, sketchShared, placeOf, placeLabel, samePlace, matchWritten, writtenFor, entryFromDoc, loadWrittenIndex, readWrittenText, startWrittenForm, saveWritten, deleteWritten, renameWritten, readWritten,
+    return { state, store, log, textSketch, sketchShared, placeOf, placeLabel, samePlace, guidePlace, matchWritten, writtenFor, entryFromDoc, loadWrittenIndex, readWrittenText, startWrittenForm, saveWritten, deleteWritten, renameWritten, readWritten,
              driveFileId, driveFileText, driveProblem, fetchWrittenFromDrive, docxText, docxXmlToText, zipFiles, readWrittenFile, renderWrittenLine, renderWritten, setWritten,
              runEditOnSection, buildEditsPrompt, approveSection, unapproveSection, saveHandEdit, isFinal, docBody, finalSections, syncOneField, WRITTEN_MAX,
              get form() { return writtenForm; }, get index() { return writtenIndex; }, get open() { return writtenOpen; }, get flash() { return flash; }, get confirm() { return confirmState; },
@@ -128,6 +128,65 @@ test('a title says where a written script belongs', () => {
   assert.ok(P.samePlace(P.placeOf('Luke – Chapter 24'), P.placeOf('Luke 24 — Jones')));
   assert.ok(!P.samePlace(P.placeOf('Luke – Chapter 2'), P.placeOf('Luke 24 — Jones')));
   assert.ok(!P.samePlace(P.placeOf('Luke – Introduction'), P.placeOf('Luke – Conclusion')));
+  // No book has a chapter 0: a title numbered that way is the introduction.
+  assert.deepStrictEqual(where('Mark 0'), ['Mark', 0, 'intro']);
+  assert.deepStrictEqual(where('Matthew – Chapter 0'), ['Matthew', 0, 'intro']);
+  assert.ok(P.samePlace(P.placeOf('Mark 0'), P.placeOf('Mark Intro - Langham')));
+  assert.deepStrictEqual(where('Mark 10'), ['Mark', 10, ''], 'a chapter that only starts or ends in 0 is a chapter');
+});
+
+test('SOURCE-OF-TRUTH 6: a guide that keeps its Descript project\'s name is placed by it, and the name is left as it is', () => {
+  const P = makePage();
+  P.state.bookTitle = '';
+  const place = (name, more) => { const s = Object.assign({ name }, more || {}), p = P.guidePlace(s); assert.strictEqual(s.name, name); return [p.book, p.chapter, p.part]; };
+  assert.deepStrictEqual(place('mark_1_langham_v1'), ['Mark', 1, '']);
+  assert.deepStrictEqual(place('ED_Job_3_Langham_v1_DS'), ['Job', 3, '']);
+  assert.deepStrictEqual(place('ed_job_31_langham_v1_ds'), ['Job', 31, '']);
+  assert.deepStrictEqual(place('matthew_16_jones_v1 (2)'), ['Matthew', 16, ''], 'the later of two projects with one name');
+  assert.deepStrictEqual(place('ED_1Samuel_3_Sample_v1_DS'), ['1 Samuel', 3, '']);
+  // An introduction: the word anywhere in the name, or a 0 where the chapter goes.
+  assert.deepStrictEqual(place('matthew_0_jones_intro_v1'), ['Matthew', 0, 'intro']);
+  assert.deepStrictEqual(place('mark_0_langham_v1'), ['Mark', 0, 'intro']);
+  assert.deepStrictEqual(place('ED_Micah_Introduction_Sample_v1_DS'), ['Micah', 0, 'intro']);
+  assert.deepStrictEqual(place('ED_Amos_Conclusion_Sample_v1_DS'), ['Amos', 0, 'conclusion']);
+  // Not a book of the Bible: no place is made up, and the book's title fills in what it can.
+  assert.deepStrictEqual(place('ED_Advent_Opening_Jones_v1_DS'), ['', 0, '']);
+  P.state.bookTitle = 'Mark';
+  assert.deepStrictEqual(place('ED_Advent_Opening_Jones_v1_DS'), ['Mark', 0, '']);
+  // A name that says nothing of the kind gives way to the Descript project the guide was pulled from.
+  assert.deepStrictEqual(place('The Empty Tomb', { descriptName: 'luke_24_langham_v1' }), ['Luke', 24, '']);
+  assert.deepStrictEqual(place('Luke – Chapter 2', { descriptName: 'luke_24_langham_v1' }), ['Luke', 2, ''], 'a name that does say where it is stands');
+  // Names typed by hand are read exactly as they always were.
+  assert.deepStrictEqual(place('Luke – Chapter 24'), ['Luke', 24, '']);
+  assert.deepStrictEqual(place('Isaiah – Introduction'), ['Isaiah', 0, 'intro']);
+  assert.deepStrictEqual(place('Chapter 7'), ['Mark', 7, '']);
+  assert.deepStrictEqual(place('Psalm 23'), ['Psalms', 23, '']);
+  assert.deepStrictEqual(place('Mark_my_words'), ['Mark', 0, ''], 'only the book\'s title speaks here, not the word "Mark"');
+  P.state.bookTitle = 'Science and the Bible';
+  assert.deepStrictEqual(place('Acts of Kindness – Day 1'), ['', 0, '']);
+});
+
+test('4.9 holds for a guide that keeps its Descript name: it is still matched to its written script by title', () => {
+  const P = makePage();
+  P.state.bookTitle = 'Advent';                                   // a plan, so the book comes from each guide's own name
+  P.setIndex([entry(P, 'wM1', 'Mark 1', ''), entry(P, 'wM0', 'Mark 0', ''), entry(P, 'wJ3', 'Job 3 — Langham', WRITTEN_JOB), entry(P, 'wMi', 'Matthew Intro - Jones', ''),
+    entry(P, 'wM16', 'Matthew 16 - Jones', ''), entry(P, 'wL', 'Luke 24 — Jones', WRITTEN_LUKE)]);
+  const match = (name, raw, more) => { const m = P.matchWritten(guide(P, name, raw, more)); return m ? [m.entry.id, m.how] : null; };
+  assert.deepStrictEqual(match('mark_1_langham_v1', ''), ['wM1', 'matched by title']);
+  assert.deepStrictEqual(match('ED_Job_3_Langham_v1_DS', ''), ['wJ3', 'matched by title']);
+  assert.deepStrictEqual(match('matthew_0_jones_intro_v1', ''), ['wMi', 'matched by title'], '"intro" anywhere in the name');
+  assert.deepStrictEqual(match('mark_0_langham_intro_v1', ''), ['wM0', 'matched by title'], 'a written script titled "Mark 0" is the introduction');
+  assert.deepStrictEqual(match('matthew_16_jones_v1 (2)', ''), ['wM16', 'matched by title']);
+  assert.deepStrictEqual(match('luke_24_langham_v1', HEARD_LUKE), ['wL', 'matched by title and wording']);
+  // A name that is not about a book of the Bible is matched by its wording, or not at all.
+  assert.strictEqual(match('ED_Advent_Opening_Jones_v1_DS', ''), null);
+  assert.deepStrictEqual(match('ED_Advent_Opening_Jones_v1_DS', HEARD_LUKE), ['wL', 'matched by wording']);
+  // A guide renamed by hand still finds the script for the chapter its Descript project names.
+  assert.deepStrictEqual(match('The Empty Tomb', '', { descriptName: 'luke_24_langham_v1' }), ['wL', 'matched by title']);
+  // And names typed by hand match as they did.
+  assert.deepStrictEqual(match('Luke – Chapter 24', HEARD_LUKE), ['wL', 'matched by title and wording']);
+  assert.deepStrictEqual(match('Job – Chapter 3', ''), ['wJ3', 'matched by title']);
+  assert.strictEqual(match('Luke – Chapter 3', ''), null);
 });
 
 test('a guide is matched to its written script by title and wording, and the card says how', () => {

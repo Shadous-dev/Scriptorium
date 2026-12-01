@@ -166,13 +166,13 @@
     if (!s) {
       s = state.sections.filter(function (x) { return !x.descriptId && !x.raw.trim() && !x.name.trim() && !(x.captions || '').trim(); })[0];
       if (!s) { s = newSection(); state.sections.push(s); }
-      // Two versions of one chapter would otherwise share a name. The later arrival says which it is.
-      var base = scriptNameFromDescript(project.name), name = base, variant = descriptVariant(project.name);
-      var taken = function (n) { return state.sections.some(function (x) { return x !== s && x.name === n; }); };
-      if (taken(name) && variant && base !== project.name) name = base + ' (' + variant + ')';
-      for (var copy = 2; taken(name); copy++) name = base + ' (' + copy + ')';
-      s.name = name; s.descriptId = project.id;
+      // A new card takes the project's name exactly, so it matches the name the CMS expects without retyping
+      // (SOURCE-OF-TRUTH 6). Only a name another guide in this book already has is numbered: "name (2)".
+      var taken = Object.create(null);
+      state.sections.forEach(function (x) { if (x !== s) taken[nameKey(x.name)] = true; });
+      s.name = freeName(String(project.name).trim(), taken); s.descriptId = project.id;
     }
+    // A card found above by its Descript id keeps the name it has: pulling again never renames a guide.
     s.descriptName = project.name;
     s.raw = String(text).trimEnd();
     s.captions = String(srt || '').trimEnd();
@@ -234,7 +234,7 @@
       return '<section class="pull-panel">' + head +
         '<p class="pull-progress">' + esc(line) + '</p>' +
         (pull.failed.length ? '<ul class="pull-failed">' + pull.failed.map(function (f) { return '<li><strong>' + esc(f.name) + '</strong> — ' + esc(f.why) + '</li>'; }).join('') + '</ul>' : '') +
-        (got ? '<p class="hint">Next: check the guide names, list any names Descript tends to mishear under Words to Search For, then click Edit All Guides.</p>' : '') +
+        (got ? '<p class="hint">' + (pull.added ? 'Each new guide keeps its Descript project’s name exactly. ' : '') + 'Next: list any names Descript tends to mishear under Words to Search For, then click Edit All Guides.</p>' : '') +
         '<div class="pull-foot"><button type="button" class="btn" data-action="pull-more">Pull more</button></div>' +
         '</section>';
     }
@@ -281,7 +281,124 @@
       '</section>';
   }
 
-  /* ---- Names — SOURCE-OF-TRUTH 6. A guide pulled from Descript is named from its project. ---- */
+  /* ---- Names — SOURCE-OF-TRUTH 6. A guide pulled from Descript keeps its project's name exactly. ----
+     The page still needs the book and chapter for its own checks (4.9, 4.10). It reads them out of the name
+     where it uses them (guideRef in 16-references.js, guidePlace in 15-written-scripts.js) and never writes
+     a made-up name back. */
+
+  // Two names are the same name when only capitals or outer spaces differ: the file names and tab titles made
+  // from them would collide all the same.
+  function nameKey(name) { return String(name == null ? '' : name).trim().toLowerCase(); }
+  // `base` if no guide has it yet, else the first of "base (2)", "base (3)"… that none has.
+  function freeName(base, taken) {
+    var name = base;
+    for (var copy = 2; nameKey(name) && taken[nameKey(name)]; copy++) name = base + ' (' + copy + ')';
+    return name;
+  }
+  // Does this guide already have its Descript name: the name itself, or that name numbered?
+  function hasDescriptName(s) {
+    var real = String(s.descriptName || '').trim(), name = String(s.name || '').trim();
+    if (name === real) return true;
+    var m = / \((\d+)\)$/.exec(name);
+    return !!m && Number(m[1]) >= 2 && name.slice(0, m.index) === real;
+  }
+
+  /* ---- Guides pulled under the earlier rule ----
+     Before 1.8.0 a pulled guide was given a made-up name ("Isaiah – Chapter 24"). Those guides keep the names
+     they have until a person asks for their Descript names back, one book at a time. */
+
+  var renaming = false;          // true while the Descript names are being saved
+
+  // The guides whose name would change, and to what: [{ id, from, to }], in the book's order. A guide that
+  // already has its Descript name, numbered or not, keeps it, so once the names have been taken the list is empty
+  // and stays empty: two projects that share a name do not keep the offer on screen for good.
+  function descriptRenames() {
+    var taken = Object.create(null), waiting = [], out = [];
+    function pulled(s) { return !!String(s.descriptName || '').trim(); }
+    state.sections.forEach(function (s) { if (!pulled(s)) taken[nameKey(s.name)] = true; });      // never pulled: its name is its own
+    state.sections.forEach(function (s) {
+      if (!pulled(s)) return;
+      if (hasDescriptName(s) && !taken[nameKey(s.name)]) taken[nameKey(s.name)] = true; else waiting.push(s);
+    });
+    waiting.forEach(function (s) {
+      var to = freeName(String(s.descriptName).trim(), taken);
+      taken[nameKey(to)] = true;
+      if (to !== s.name) out.push({ id: s.id, from: s.name, to: to });
+    });
+    return out;
+  }
+  // '' when the names may be changed now, else the sentence that says what to wait for.
+  function namesBusy() {
+    if (renaming) return 'The Descript names are still being saved. Give it a moment to finish.';
+    if (editState || state.sections.some(function (s) { return s.status === 'editing'; })) return 'The edit pass is still running. Let it finish, or stop it, before changing the guide names.';
+    if (pull && pull.step === 'pulling') return 'Still pulling from Descript. Let it finish, or stop it, before changing the guide names.';
+    if (clearing) return 'Still clearing this book. Give it a moment to finish.';
+    return '';
+  }
+
+  // A name typed by hand is somebody's work, so nothing is renamed without asking first.
+  function askDescriptNames() {
+    syncFieldsFromDom();
+    var busy = namesBusy();
+    if (busy) { showFlash(busy); return; }
+    var plan = descriptRenames(), n = plan.length;
+    if (!n) return;
+    var numbered = plan.filter(function (p) { return / \(\d+\)$/.test(p.to) && p.to !== String(findSection(p.id).descriptName).trim(); })[0];
+    var example = '“' + (plan[0].from || 'Untitled guide') + '” becomes “' + plan[0].to + '”. ';
+    openConfirm({
+      title: n === 1 ? 'Use the Descript name for 1 guide?' : 'Use the Descript names for ' + n + ' guides?',
+      body: (n === 1
+          ? '1 guide in this book has a name that is not its Descript project’s name. It will take the Descript name exactly, so it matches the name the CMS expects: ' + example
+          : n + ' guides in this book have a name that is not their Descript project’s name. Each will take its Descript name exactly, so it matches the name the CMS expects. For example, ' + example) +
+        'Any name typed by hand on ' + (n === 1 ? 'that guide' : 'those guides') + ' is replaced. The name is also the heading and the file name in any Google Doc, PDF, web page or caption file made from now on. ' +
+        'Transcripts, changes and approvals are not touched.',
+      warn: numbered ? 'Two guides in this book would end up with the same name, so the later one is numbered: “' + numbered.to + '”.' : '',
+      confirmLabel: n === 1 ? 'Use the Descript name' : 'Use the Descript names',
+      onConfirm: useDescriptNames
+    });
+  }
+
+  // Each name is saved by itself (saveGuideName in 06-store.js): a rename that wrote whole guides would put this
+  // reader's copy of every transcript over whatever a teammate has saved since the book was opened. One at a
+  // time, because the store limits how many writes one reader may have on their way at once. A name that cannot
+  // be saved goes back to what it was, so what is on screen is what is stored, and the others stand.
+  function useDescriptNames() {
+    confirmState = null;
+    syncFieldsFromDom();
+    var busy = namesBusy();
+    if (busy) { showFlash(busy); return Promise.resolve(); }
+    var plan = descriptRenames(), book = bookId, done = 0, failed = [], halt = false, chain = Promise.resolve();
+    if (!plan.length) { paint(); return chain; }
+    plan.forEach(function (p) { findSection(p.id).name = p.to; });
+    touchBook(); renaming = true;
+    paint();                                              // the new names are on screen before anything is sent
+    plan.forEach(function (p) {
+      chain = chain.then(function () {
+        if (halt || bookId !== book) { failed.push(p); return; }
+        var s = findSection(p.id);
+        if (!s || s.name !== p.to) return;                // removed, or typed over since: that is the reader's own later choice
+        if (!dbApi) { done += 1; return; }                // no store in this view: nothing here is kept, and the page already says so
+        return saveGuideName(p.id, book).then(function () { done += 1; }, function (err) {
+          console.warn('Scriptorium: could not save a guide’s Descript name', err);
+          failed.push(p);
+          if (err && err.code === 'revoked') halt = true;  // access was withdrawn: the rest would fail the same way
+        });
+      });
+    });
+    return chain.then(function () {
+      renaming = false;
+      if (bookId !== book) return;
+      failed.forEach(function (p) { var s = findSection(p.id); if (s && s.name === p.to) s.name = p.from; });
+      var left = failed.length, took = done === 1 ? '1 guide now has its Descript name.' : done + ' guides now have their Descript names.';
+      flash = !left ? took
+        : !done ? (left === 1 ? 'The Descript name couldn’t be saved, so that guide keeps the name it had.' : 'The Descript names couldn’t be saved, so all ' + left + ' guides keep the names they had.') + ' Try again in a moment.'
+        : took + ' ' + left + ' couldn’t be saved and keep' + (left === 1 ? 's the name it' : ' the names they') + ' had. Click Use Descript names again to try ' + (left === 1 ? 'that one.' : 'those.');
+      paint();
+      return saveMeta(book);                              // the book was worked on, and the library sorts by that
+    });
+  }
+
+  /* ---- A book's title, from the folder its guides were pulled from ---- */
 
   var BIBLE_BOOKS = ('Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|Ezra|Nehemiah|Esther|Job|Psalms|Proverbs|Ecclesiastes|Song of Songs|Song of Solomon|' +
     'Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Matthew|Mark|Luke|John|Acts|Romans|' +
@@ -290,33 +407,6 @@
   var BOOK_BY_KEY = {};
   BIBLE_BOOKS.concat(Object.keys(NUMBERED_BOOKS)).forEach(function (b) { BOOK_BY_KEY[b.toLowerCase().replace(/[^a-z]/g, '')] = b; });
   BOOK_BY_KEY.psalm = 'Psalms';
-
-  // "ED_Isaiah_24_Jones_v1_DS" → "Isaiah – Chapter 24". A name that does not start with a Bible book is returned exactly as it came.
-  function scriptNameFromDescript(name) {
-    var t = String(name).replace(/\s*\(.*$/, '').replace(/^ED[_ ]+/i, '').split(/[_ ]+/).filter(Boolean), which = '';
-    if (/^[123]$/.test(t[0] || '') && t.length > 1) which = t.shift();
-    else { var m = /^([123])(?:st|nd|rd)?([A-Za-z].*)$/.exec(t[0] || ''); if (m) { which = m[1]; t[0] = m[2]; } }
-    // A book of several words is tried first ("Song_of_Songs_3"); a single word otherwise.
-    var book = null;
-    for (var take = 3; take >= 1 && !book; take--) {
-      var found = BOOK_BY_KEY[t.slice(0, take).join('').toLowerCase().replace(/[^a-z]/g, '')];
-      if (found && (take === 1 || (/ /.test(found) && t.slice(0, take).every(function (w) { return /^[A-Za-z]+$/.test(w); })))) { book = found; t = t.slice(take); }
-    }
-    if (!book) return name;
-    if (which && !(Number(which) <= NUMBERED_BOOKS[book])) return name;        // "2 Isaiah", "3 Kings": not a book
-    if (!which && NUMBERED_BOOKS[book] && book !== 'John') return name;         // "Samuel" alone: which one?
-    var full = (which ? which + ' ' : '') + book, next = t[0] || '';
-    if (/^\d{1,3}$/.test(next)) return book === 'Psalms' ? 'Psalm ' + Number(next) : full + ' – Chapter ' + Number(next);
-    if (/^intro(duction)?$/i.test(next)) return full + ' – Introduction';
-    if (/^conclusion$/i.test(next)) return full + ' – Conclusion';
-    return name;
-  }
-
-  // What tells two versions of one audio guide apart: "ED_Isaiah_24_Jones_v2_DS (KRIS UPDATE)" → "v2, KRIS UPDATE".
-  function descriptVariant(name) {
-    var version = /(?:^|[_ ])(v\d+)(?=[_ ]|$)/i.exec(String(name).replace(/\s*\(.*$/, '')), note = /\(([^)]+)\)\s*$/.exec(String(name));
-    return [version && version[1].toLowerCase(), note && note[1].trim()].filter(Boolean).join(', ');
-  }
 
   // "3.0) Peyton Jones/isaiah-project" → "Isaiah"; "…/science-and-the-bible-project" → "Science and the Bible".
   function bookTitleFromFolder(path) {

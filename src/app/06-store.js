@@ -164,6 +164,30 @@
     if (big) return trackSave('s:' + id, Promise.reject(big));
     return trackSave('s:' + id, inOrder('s:' + book + ':' + id, function () { return scriptRef(book, id).set(doc); }), function () { saveSection(id, book); });
   }
+  // One guide's name, written by itself. The store's update() merges that one field into the stored guide and
+  // leaves the rest as it is, so the transcripts and the sign-off a teammate may have saved since this reader
+  // opened the book are not put back to this reader's older copy. It also refuses a guide that is no longer
+  // stored, so one a teammate removed is not brought back as a name and nothing else.
+  // It takes its turn like any other write to that guide. That queue keeps only the newest of the writes
+  // waiting, which is right for whole-guide saves and wrong for one field: so the name is only ever sent when
+  // nothing is ahead of it, where it can neither take a waiting save's place nor be dropped for one, and any
+  // save asked for later waits behind it. When a whole-guide save of this reader's own is already due or on its
+  // way, the name goes out with a whole-guide save instead: one was being written anyway.
+  // Resolves once the name is saved. Rejects with the store's error when it is not, for the caller to count.
+  function saveGuideName(id, book) {
+    book = book || bookId;
+    var s = findSection(id), key = 's:' + book + ':' + id;
+    if (!dbApi || !s || !book || book !== bookId) return Promise.reject({ code: 'unavailable' });
+    if (pendingSaves[id] || writeSlots[key]) {
+      if (pendingSaves[id]) { clearTimeout(pendingSaves[id]); delete pendingSaves[id]; }
+      var doc = sectionToDoc(s), big = tooLarge(doc, '“' + (s.name || 'A guide') + '”');
+      var whole = big ? Promise.reject(big) : inOrder(key, function () { return scriptRef(book, id).set(doc); });
+      trackSave('s:' + id, whole, function () { saveSection(id, book); });       // the rest of that save still gets its retries
+      return whole;
+    }
+    var name = s.name;
+    return inOrder(key, function () { return scriptRef(book, id).update({ name: name }); });
+  }
   // Timed captions are kept beside the script, not inside it, so a script's own document stays well under the size cap.
   function saveCaptions(id, book) {
     book = book || bookId;
@@ -338,6 +362,7 @@
   function leaveBook() {
     if (pull && pull.step === 'pulling') { showFlash('Still pulling from Descript. Let it finish, or stop it, before leaving this book.'); return; }
     if (clearing) { showFlash('Still clearing this book. Give it a moment to finish before leaving.'); return; }
+    if (renaming) { showFlash('The Descript names are still being saved. Give it a moment to finish before leaving this book.'); return; }
     syncFieldsFromDom();
     var unsaved = state.sections.filter(function (s) { return s.handDraft != null && s.handDraft !== s.corrected; })[0];
     if (unsaved) { showFlash('“' + (unsaved.name || 'A guide') + '” has hand corrections that aren’t saved yet. Save or cancel them before leaving this book.'); return; }

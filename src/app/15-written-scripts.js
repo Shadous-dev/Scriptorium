@@ -87,9 +87,21 @@
     var t = String(title || ''), found = findBook(t), out = { book: found ? found.book : '', chapter: 0, part: '' };
     if (/\bintro(duction)?\b/i.test(t)) out.part = 'intro'; else if (/\b(conclusion|outro|wrap[- ]?up)\b/i.test(t)) out.part = 'conclusion';
     var ch = /\bchapter\s+(\d{1,3})\b/i.exec(t) || (found ? /^\s*[-–—:,]?\s*(\d{1,3})\b/.exec(t.slice(found.end)) : null);
+    // No book has a chapter 0. The teachers number an introduction that way: "Mark 0", "matthew_0_jones_intro_v1".
+    if (ch && !out.part && Number(ch[1]) === 0) out.part = 'intro';
     if (ch && !out.part) out.chapter = Number(ch[1]);
     if (out.book && CHAPTERS[out.book] === 1 && !out.part) out.chapter = 1;
     return out;
+  }
+  // Where a guide belongs, read from its own name without changing it. A guide pulled from Descript keeps its
+  // project's name (SOURCE-OF-TRUTH 6), so "mark_1_langham_v1" and "ED_Job_3_Langham_v1_DS" are read here like
+  // "Mark – Chapter 1". A name that says nothing of the kind gives way to the Descript project the guide was
+  // pulled from, and what is still missing comes from the book's title.
+  function guidePlace(s) {
+    var place = placeOf(guideTitleText(s.name));
+    if (!place.book && !place.chapter && !place.part && s.descriptName) place = placeOf(guideTitleText(s.descriptName));
+    if (!place.book) { var g = guideRef(s); place.book = g.book; if (!place.part && !place.chapter) place.chapter = g.chapter; }
+    return place;
   }
   function placeLabel(p) {
     if (!p || !p.book) return '';
@@ -103,7 +115,7 @@
   // { entry, how, byHand } or null. `how` is a few words the card shows, so the reader sees why this one.
   function matchWritten(s) {
     if (!s || s.writtenId === 'none' || !writtenIndex.length) return null;
-    var key = [writtenStamp, s.writtenId, s.name, state.bookTitle, s.raw.length].join('|'), memo = matchMemo[s.id];
+    var key = [writtenStamp, s.writtenId, s.name, s.descriptName, state.bookTitle, s.raw.length].join('|'), memo = matchMemo[s.id];
     if (memo && memo.key === key && memo.raw === s.raw) return memo.result;
     var result = null;
     if (s.writtenId) {
@@ -111,8 +123,7 @@
       if (chosen) result = { entry: chosen, how: 'chosen by hand', byHand: true };
     }
     if (!result) {
-      var place = placeOf(s.name), sketch = s.raw.trim() ? guideSketch(s) : [], best = null;
-      if (!place.book) { var g = guideRef(s); place.book = g.book; if (!place.part && !place.chapter) place.chapter = g.chapter; }
+      var place = guidePlace(s), sketch = s.raw.trim() ? guideSketch(s) : [], best = null;
       writtenIndex.forEach(function (w) {
         var titled = samePlace(place, w), shared = sketchShared(sketch, w.sketch);
         if (!titled && shared < SKETCH_BY_WORDING) return;

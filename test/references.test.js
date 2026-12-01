@@ -95,6 +95,68 @@ test('a guide says what it is on only when its name is plainly about a book', ()
   P.state.bookTitle = 'Luke';
 });
 
+test('SOURCE-OF-TRUTH 6: a Descript project\'s name is read for its book and chapter, as it stands', () => {
+  P.state.bookTitle = '';                                         // nothing here leans on the book's title
+  const reads = {
+    'mark_1_langham_v1': ['Mark', 1],
+    'ED_Job_3_Langham_v1_DS': ['Job', 3],
+    'ed_job_31_langham_v1_ds': ['Job', 31],                       // "ED" in any capitals
+    'ED Job 1 Langham v1 DS': ['Job', 1],                         // and with spaces where the underscores were
+    'ED_Job_3_RERECORD_Langham_v1_DS': ['Job', 3],
+    'ED_Isaiah_24_Jones_v1_DS': ['Isaiah', 24],
+    'ED_Isaiah_35_Jones_v2_DS (FINAL)': ['Isaiah', 35],
+    'matthew_16_jones_v1 (2)': ['Matthew', 16],                   // the later of two projects with one name
+    'ED_1Samuel_3_Sample_v1_DS': ['1 Samuel', 3],
+    'ED_2_Kings_5_Sample_v1_DS': ['2 Kings', 5],
+    'ED_Psalms_23_Sample_v1_DS': ['Psalms', 23],
+    'ED_Song_of_Songs_3_Sample_v1_DS': ['Song of Songs', 3],
+    // An introduction or a conclusion is on the book and on no chapter.
+    'matthew_0_jones_intro_v1': ['Matthew', 0],
+    'ED_Micah_Intro_Sample_v1_DS': ['Micah', 0],
+    'ED_Amos_Conclusion_Sample_v1_DS': ['Amos', 0],
+  };
+  Object.keys(reads).forEach((name) => {
+    const s = { name };
+    assert.deepStrictEqual(P.guideRef(s), { book: reads[name][0], chapter: reads[name][1] }, name);
+    assert.strictEqual(s.name, name, 'reading a name never changes it');
+  });
+  // Not a book of the Bible, or not clear which: nothing is made up.
+  ['ED_Advent_Opening_Jones_v1_DS', 'ED_Samuel_3_Sample_v1_DS', 'ED_3Kings_2_Sample_v1_DS', 'ED_Isaiah_Jones_v1_DS', 'ED_Acts_of_Kindness_1', 'Mark_my_words', 'ED_Science&theBible_5_Langham_v1_DS (FINAL)', 'Recording Session Nov 27, 12:00 AM']
+    .forEach((name) => assert.deepStrictEqual(P.guideRef({ name }), { book: '', chapter: 0 }, name));
+  // …and then the book's title says what it can, as it does for any guide.
+  P.state.bookTitle = 'Mark';
+  assert.deepStrictEqual(P.guideRef({ name: 'ED_Advent_Opening_Jones_v1_DS' }), { book: 'Mark', chapter: 0 });
+  P.state.bookTitle = 'Luke';
+});
+
+test('a name that says neither book nor chapter gives way to the Descript project the guide was pulled from', () => {
+  P.state.bookTitle = 'Matthew';
+  assert.deepStrictEqual(P.guideRef({ name: 'The Empty Tomb', descriptName: 'luke_24_langham_v1' }), { book: 'Luke', chapter: 24 }, 'before the book\'s title is tried');
+  assert.deepStrictEqual(P.guideRef({ name: '', descriptName: 'ED_Job_3_Langham_v1_DS' }), { book: 'Job', chapter: 3 });
+  // A name that does say where it is stands, whatever the project was called.
+  assert.deepStrictEqual(P.guideRef({ name: 'Luke – Chapter 2', descriptName: 'luke_24_langham_v1' }), { book: 'Luke', chapter: 2 });
+  assert.deepStrictEqual(P.guideRef({ name: 'Chapter 7', descriptName: 'luke_24_langham_v1' }), { book: 'Matthew', chapter: 7 }, 'a chapter in the name is enough to keep it');
+  assert.deepStrictEqual(P.guideRef({ name: 'The Empty Tomb', descriptName: 'ED_Advent_Opening_Jones_v1_DS' }), { book: 'Matthew', chapter: 0 }, 'neither says: the book\'s title');
+  assert.deepStrictEqual(P.guideRef({ name: 'The Empty Tomb', descriptName: '' }), { book: 'Matthew', chapter: 0 });
+  P.state.bookTitle = 'Luke';
+});
+
+test('4.10 holds for a guide that keeps its Descript name: the same check, the same sentence, the same suggestion', () => {
+  P.state.bookTitle = 'Advent';                                   // a plan, not a book of the Bible
+  const typed = check('Luke – Chapter 24', verse('Verse one', 'Luke 1:1')), kept = check('luke_24_langham_v1', verse('Verse one', 'Luke 1:1'));
+  assert.deepStrictEqual(kept, typed);
+  assert.ok(/this guide is on Luke 24/.test(kept.issues[0]) && picks(kept)[0] === 'Luke 24:1');
+  assert.deepStrictEqual(check('ED_Luke_24_Langham_v1_DS', verse('verse 13', 'Luke 24:13-14')).issues, []);
+  // A guide renamed by hand is still checked against the chapter its project names…
+  const s = guide('The Empty Tomb', [verse('Verse one', 'Luke 1:1')]);
+  s.descriptName = 'luke_24_langham_v1';
+  assert.deepStrictEqual(picks(P.refChecks(s)[0]), ['Luke 24:1']);
+  // …and a check worked out earlier is not kept once that project name changes.
+  s.descriptName = 'luke_1_langham_v1';
+  assert.deepStrictEqual(P.refChecks(s)[0].issues, []);
+  P.state.bookTitle = 'Luke';
+});
+
 test('THE CASE: Luke 24:1 that came back as Luke 1:1 is caught, and Luke 24:1 is offered', () => {
   // "Verse one", spoken in the guide on Luke 24.
   let c = check('Luke – Chapter 24', verse('Verse one', 'Luke 1:1'));

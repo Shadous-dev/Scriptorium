@@ -66,6 +66,7 @@
     if (action === 'pull-start') { pullStart(); return; }
     if (action === 'pull-stop') { pullStop(); return; }
     if (action === 'pull-pick' || action === 'pull-all') return;      // checkboxes: handled on change
+    if (action === 'descript-names') { askDescriptNames(); return; }
     if (action === 'add-section') addSection();
     else if (action === 'remove-section') removeSection(id);
     else if (action === 'toggle-collapse') toggleCollapse(id);
