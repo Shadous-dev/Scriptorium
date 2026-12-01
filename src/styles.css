@@ -182,6 +182,14 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 .section-error { margin: 12px 0 0; font-size: 13px; color: var(--danger); }
 .stale-note { margin: 8px 0 0; font-size: 13px; color: var(--warn); }
 .redo-line { margin: 10px 0 0; text-align: right; }
+/* The edit pass on a card: progress while a call is out, and what each call did */
+.edit-progress { margin: 12px 0 0; font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.redo-note { margin: 8px 0 0; font-size: 13px; color: var(--warn); max-width: 80ch; }
+.attempt-line { margin: -4px 0 10px; font-size: 12.5px; color: var(--ink-faint); max-width: 72ch; }
+.attempt-list { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--ink-soft); }
+.attempt-list li { margin: 3px 0; }
+.attempt-code { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-faint); }
+.overview-pass { margin: 0 0 8px; font-size: 13px; color: var(--ink-soft); }
 
 /* Finish */
 .conclude-bar { border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; background: var(--paper-raised); }

@@ -65,7 +65,7 @@
   function startHandEdit(id) {
     syncFieldsFromDom();
     var s = findSection(id);
-    if (!s || !s.corrected || s.status === 'editing') return;
+    if (!s || !s.corrected || s.status === 'editing' || editWaiting(id)) return;      // about to be edited again: a correction made now would be lost
     s.handDraft = s.corrected;
     paintSection(id);
     var box = root.querySelector('[data-field="handDraft"][data-id="' + id + '"]');
@@ -101,7 +101,7 @@
       body: 'This guide has corrections made by hand. Redoing the edit pass replaces the Edited Transcript with a fresh result, and those corrections are lost.',
       warn: '',
       confirmLabel: 'Redo and replace',
-      onConfirm: function () { confirmState = null; delete s.handDraft; redoSection(id); }
+      onConfirm: function () { delete s.handDraft; closeConfirm(); redoSection(id); }      // the question is taken down at once, whatever the redo then does
     });
   }
 

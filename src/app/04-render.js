@@ -5,6 +5,7 @@
 
   function statusLabel(s) {
     if (s.status === 'editing') return 'Editing…';
+    if (editWaiting(s.id)) return 'Waiting its turn';
     if (s.status === 'edited') {
       if (isStale(s)) return (s.approvedAt ? 'Approved earlier' : 'Edited') + ' — 1st Draft changed since';
       return isFinal(s) ? 'Final · approved ' + relTime(s.approvedAt) : 'Edited ' + relTime(s.editedAt);
@@ -15,10 +16,10 @@
   // The class is chosen from a fixed list, never built from the stored word: what is saved for a guide's status
   // comes from the shared store, and anything from there is text to show, not markup to trust.
   var CHIP_CLASSES = { draft: 'chip-draft', editing: 'chip-editing', edited: 'chip-edited', error: 'chip-error' };
-  function chipClass(s) { return (s.status === 'edited' && isStale(s)) ? 'chip-stale' : isFinal(s) ? 'chip-final' : (CHIP_CLASSES.hasOwnProperty(s.status) ? CHIP_CLASSES[s.status] : 'chip-draft'); }
+  function chipClass(s) { return editWaiting(s.id) ? 'chip-editing' : (s.status === 'edited' && isStale(s)) ? 'chip-stale' : isFinal(s) ? 'chip-final' : (CHIP_CLASSES.hasOwnProperty(s.status) ? CHIP_CLASSES[s.status] : 'chip-draft'); }
   // A chip that tells the time ("Edited 3 minutes ago") says which moment it counts from, so it can be kept truthful without a repaint.
   function chipClock(s) {
-    if (s.status !== 'edited' || isStale(s)) return null;
+    if (s.status !== 'edited' || isStale(s) || editWaiting(s.id)) return null;
     return isFinal(s) ? { ts: s.approvedAt, prefix: 'Final · approved ' } : s.editedAt ? { ts: s.editedAt, prefix: 'Edited ' } : null;
   }
 
@@ -87,7 +88,83 @@
       '<p class="detail-note">The transcript still reads as spoken. If one of these is right, make it with Edit by hand.</p>' +
       changeTable(suggested, 'Transcript says', 'Suggested', true) + '</div>' : '';
     var handHtml = handRows.length ? '<div class="detail-block"><h4>Changed by hand</h4>' + changeTable(handRows.map(function (r) { return { find: r.find, replace: r.replace, note: /^reference/.test(r.note || '') ? r.note : '' }; }), 'Before', 'After') + '</div>' : '';
-    return '<div class="section-details"><p class="section-summary">' + esc(s.summary || '') + '</p>' + versesHtml + misquotesHtml + misheardHtml + verseFixHtml + suggestedHtml + nonsenseHtml + unappliedHtml + handHtml + grammarHtml + '</div>';
+    // 4.13: a line of the answer that came back damaged costs that line, and the card says so.
+    var unread = s.unread || [];
+    var unreadHtml = unread.length ?
+      '<div class="detail-block"><h4>Lines of the answer the page could not read — not applied</h4>' +
+      '<p class="detail-note">Each line of the edit pass’s answer is one change. These came back damaged, so nothing was done with them. If one looks like a fix that matters, make it with Edit by hand, or use Redo this one.</p><ul class="flag-list">' +
+      unread.map(function (u) { return '<li><span class="mono flag-quote">' + esc(u.text) + '</span></li>'; }).join('') + '</ul></div>' : '';
+    var timing = attemptsLine(s);
+    return '<div class="section-details"><p class="section-summary">' + esc(s.summary || '') + '</p>' + (timing ? '<p class="attempt-line">' + esc(timing) + '</p>' : '') +
+      versesHtml + misquotesHtml + misheardHtml + verseFixHtml + suggestedHtml + nonsenseHtml + unappliedHtml + unreadHtml + handHtml + grammarHtml + '</div>';
+  }
+
+  /* ---- What the edit calls for a guide did — SOURCE-OF-TRUTH 4.13 ---- */
+
+  function secs(ms) { return Math.max(1, Math.round((Number(ms) || 0) / 1000)).toLocaleString('en-US') + ' s'; }
+  function minutes(ms) {
+    var s = Math.round((Number(ms) || 0) / 1000), m = Math.floor(s / 60);
+    return m ? m + ' min' + (s % 60 ? ' ' + (s % 60) + ' s' : '') : Math.max(1, s) + ' s';
+  }
+  // The quiet line under a card's summary: how long the edit took, and whether tries before it did not finish.
+  function attemptsLine(s) {
+    var list = s.attempts || [], i = list.length - 1, earlier = [];
+    while (i >= 0 && list[i].outcome !== 'ok') i -= 1;
+    if (i < 0) return '';
+    for (var j = i - 1; j >= 0 && list[j].outcome !== 'ok'; j--) if (list[j].outcome !== 'cancelled') earlier.push(list[j]);
+    var line = 'Edited in ' + secs(list[i].ms) + (list[i].part > 1 ? ', carrying on from where an earlier try stopped' : '') + '.';
+    if (!earlier.length) return line;
+    var why = editFailSentence(earlier[0].why || earlier[0].outcome) + '.';
+    if (earlier.length === 1) return line + ' 1 earlier try ' + (earlier[0].outcome === 'partial' ? 'stopped part-way: ' : 'failed: ') + why;
+    return line + ' ' + earlier.length + ' earlier tries did not finish. The last of them: ' + why;
+  }
+  // Every call on record for this guide, newest first, folded away. The numbers are what make a slow or failing
+  // pass explainable afterwards. The platform's own message is not shown here: it is in the saved record.
+  function attemptsFold(s) {
+    var list = s.attempts || [];
+    if (!list.length) return '';
+    return '<details class="detail-block detail-fold"><summary>' + list.length + ' edit call' + plural(list.length) + ' on record for this guide</summary><ul class="attempt-list">' +
+      list.slice().reverse().map(function (a) {
+        var ended = a.outcome === 'ok' ? 'finished' :
+          a.outcome === 'partial' ? 'stopped part-way (about ' + a.reach + '% done): ' + editFailSentence(a.why) :
+          a.outcome === 'cancelled' ? 'stopped by a person' : 'failed: ' + editFailSentence(a.outcome);
+        var bits = ['took ' + secs(a.ms)];
+        if (a.got) bits.push('first words after ' + secs(a.waitMs));
+        bits.push(a.sent.toLocaleString('en-US') + ' characters sent, ' + a.got.toLocaleString('en-US') + ' back');
+        bits.push(a.rows + ' row' + plural(a.rows) + ' read' + (a.outcome === 'ok' ? ' (' + a.applied + ' applied, ' + a.held + ' held back, ' + a.unplaced + ' not placed)' : a.outcome === 'partial' ? ' (' + a.kept + ' kept)' : '') + (a.unreadable ? ', ' + a.unreadable + ' not readable' : ''));
+        if (a.part > 1) bits.push('part ' + a.part + ' of the transcript');
+        if (a.tier && a.tier !== 'quick') bits.push('answered by the “' + a.tier + '” model tier');
+        var code = a.outcome === 'ok' || a.outcome === 'cancelled' ? '' : (a.why || a.outcome);
+        return '<li><span data-ts="' + Number(a.at) + '">' + esc(relTime(a.at)) + '</span> — ' + esc(ended) + ' · ' + esc(bits.join(' · ')) + (code ? ' <span class="attempt-code">' + esc(code) + '</span>' : '') + '</li>';
+      }).join('') + '</ul></details>';
+  }
+  // Whether what an unfinished answer left can still be carried on: only if the transcript it was written against,
+  // and the written script it was checked against, are the same now.
+  function partialHolds(s) {
+    if (!s.partial) return false;
+    try {
+      var m = matchWritten(s), sink = [];
+      return s.partial.key === partialKey(fixCapitals(fixNames(fixReferences(mechanics(s.raw, sink), sink), sink), sink, true), m ? { id: m.entry.id } : null);
+    } catch (err) { return false; }
+  }
+  // A guide the edit pass could not finish, and has never finished: what happened, and the way on.
+  function editErrorHtml(s, id, waiting) {
+    var again = waiting ? 'It is waiting its turn to be tried again.' : '<button type="button" class="link-btn" data-action="redo-section" data-id="' + id + '">Try again</button>';
+    if (s.error === '__stopped__') return '<p class="section-error">Stopped before this one finished. ' + again + '</p>';       // saved that way by an earlier version
+    if (!s.partial) return '<p class="section-error">Couldn’t edit this one: ' + esc(s.error || 'unknown error') + '. ' + again + '</p>';
+    return '<p class="section-error">Stopped part-way (about ' + percentDone(s.partial) + '% done): ' + esc(s.error || 'the answer did not finish') + '. ' + again +
+      (waiting ? '' : partialHolds(s) ? ' picks up from where it stopped.' : ' starts again from the top, because the transcript or its written script has changed since.') + '</p>';
+  }
+  // 4.5: a redo that did not finish leaves an Edited or Final Transcript as it was, and the card says so.
+  function redoNoteHtml(s, id, waiting) {
+    if (!s.partial && !s.redoNote) return '';
+    var last = (s.attempts || [])[(s.attempts || []).length - 1] || {};
+    var code = s.redoNote || last.why || last.outcome || '';
+    var kept = ' The ' + stageName(s) + ' here is the earlier one, kept as it was.';
+    if (!s.partial) return '<p class="redo-note">' + esc((code === 'cancelled' ? 'The last redo was stopped before it finished.' : 'The last redo did not finish: ' + editFailSentence(code) + '.') + kept) + '</p>';
+    return '<p class="redo-note">' + esc('The last redo stopped part-way (about ' + percentDone(s.partial) + '% done)' + (code && code !== 'ok' && code !== 'cancelled' ? ': ' + editFailSentence(code) : '') + '.' + kept) +
+      (waiting ? '' : ' Redo this one ' + (partialHolds(s) ? 'picks up from where it stopped' : 'starts again from the top, because the transcript or its written script has changed since') +
+        ', or <button type="button" class="link-btn" data-action="drop-partial" data-id="' + id + '">keep this one as it is</button>.') + '</p>';
   }
 
   function sectionMeta(s) {
@@ -133,14 +210,16 @@
     }
     var corrected = s.corrected ? blocksToHtml(blocks, false) : 'Not edited yet — click “Edit All Guides” above.';
     var staleText = 'The 1st Draft Transcript has changed since this was edited — run Edit again to refresh it.';
-    var extra = '';
+    var extra = '', waiting = editWaiting(s.id);
     if (s.status === 'edited') {
       extra = (isStale(s) ? '<p class="stale-note">' + staleText + '</p>' : '') +
-        renderSectionDetails(s, blocks) +
-        '<p class="redo-line"><button type="button" class="link-btn" data-action="redo-section" data-id="' + id + '">Redo this one</button></p>';
+        redoNoteHtml(s, id, waiting) +
+        renderSectionDetails(s, blocks) + attemptsFold(s) +
+        '<p class="redo-line">' + (waiting ? 'Waiting its turn to be edited again.' : '<button type="button" class="link-btn" data-action="redo-section" data-id="' + id + '">Redo this one</button>') + '</p>';
     }
-    if (s.status === 'error' && s.error === '__stopped__') extra = '<p class="section-error">Stopped before this one finished. <button type="button" class="link-btn" data-action="redo-section" data-id="' + id + '">Try again</button></p>';
-    else if (s.status === 'error') extra = '<p class="section-error">Couldn’t edit this one: ' + esc(s.error || 'unknown error') + '. <button type="button" class="link-btn" data-action="redo-section" data-id="' + id + '">Try again</button></p>';
+    // While the call is out, one line says how it is going. It is kept up to date by changing its text alone (paintEditProgress).
+    if (s.status === 'editing') extra = '<p class="edit-progress" data-edit-progress="' + id + '">' + esc(editProgressText(editCall(s.id))) + '</p>';
+    else if (s.status === 'error') extra = editErrorHtml(s, id, waiting) + attemptsFold(s);
 
     // The right-hand pane names the stage the guide has reached, and carries the one step that moves it on.
     var final = isFinal(s), actions = '';
@@ -148,7 +227,7 @@
       actions = '<span class="pane-actions"><button type="button" class="copy-btn" data-action="hand-cancel" data-id="' + id + '">Cancel</button><button type="button" class="copy-btn is-primary" data-action="hand-save" data-id="' + id + '">Save changes</button></span>';
     } else if (s.corrected) {
       actions = '<span class="pane-actions">' +
-        '<button type="button" class="copy-btn" data-action="hand-edit" data-id="' + id + '" title="Make a small correction yourself. Each change is listed below."' + (s.status === 'editing' ? ' disabled' : '') + '>Edit by hand</button>' +
+        '<button type="button" class="copy-btn" data-action="hand-edit" data-id="' + id + '" title="Make a small correction yourself. Each change is listed below."' + (s.status === 'editing' || waiting ? ' disabled' : '') + '>Edit by hand</button>' +
         '<button type="button" class="copy-btn" data-action="copy-corrected" data-id="' + id + '" title="Copies the transcript with bold verses and block quotes, ready to paste">Copy for YouVersion</button>' +
         (s.status !== 'edited' ? '' : final
           ? '<button type="button" class="copy-btn" data-action="unapprove" data-id="' + id + '" title="Take this back to an Edited Transcript">Undo approval</button>'
@@ -181,12 +260,26 @@
         detail = (isFinal(s) ? 'Final · ' : 'Edited · ') + (s.verses || []).length + ' verse' + plural((s.verses || []).length) + (unsureRefs ? ' (' + unsureRefs + ' reference' + plural(unsureRefs) + ' to check)' : '') + ', ' + s.misheard.length + ' misheard word' + plural(s.misheard.length) + ', ' + s.nonsensical.length + ' sentence' + plural(s.nonsensical.length) + ' to double-check' + (isStale(s) ? ' — 1st Draft changed since' : '');
       }
       else if (s.status === 'error' && s.error === '__stopped__') detail = 'stopped before finishing';
+      else if (s.status === 'error' && s.partial) detail = 'stopped part-way, about ' + percentDone(s.partial) + '% done (' + esc(s.error || 'the answer did not finish') + ')';
       else if (s.status === 'error') detail = 'couldn’t be edited (' + esc(s.error || 'error') + ')';
       else if (!s.raw.trim()) detail = 'no transcript yet';
       else detail = 'not yet edited';
+      if (s.status === 'edited' && s.partial) detail += ' — a redo of it stopped part-way';
       return '<li><strong>' + esc(s.name || 'Untitled guide') + '</strong> — ' + detail + '</li>';
     }).join('');
-    return '<section class="overview"><h3>Overview — last edit pass <span data-ts="' + state.lastEditAt + '">' + esc(relTime(state.lastEditAt)) + '</span></h3><ul class="overview-list">' + rows + '</ul></section>';
+    return '<section class="overview"><h3>Overview — last edit pass <span data-ts="' + state.lastEditAt + '">' + esc(relTime(state.lastEditAt)) + '</span></h3>' + passLineHtml() + '<ul class="overview-list">' + rows + '</ul></section>';
+  }
+  // How the last pass went as a whole (4.13): how many guides, how long, and how many did not finish.
+  function passLineHtml() {
+    var p = state.lastPass;
+    if (!p || !p.guides) return '';
+    var bits = [p.guides + ' guide' + plural(p.guides) + ' in ' + minutes(p.ms), p.ok + ' edited'];
+    if (p.median) bits.push('a typical guide took ' + secs(p.median) + ' (the median)');
+    if (p.partial) bits.push(p.partial + ' stopped part-way');
+    if (p.failed) bits.push(p.failed + ' failed');
+    if (p.stopped) bits.push(p.stopped + ' stopped by a person');
+    if (p.halted) bits.push('the pass ended early: ' + editFailSentence(p.halted));
+    return '<p class="overview-pass">' + esc('That pass: ' + bits.join(' · ') + '.') + '</p>';
   }
 
   function statusSummary() {
@@ -196,8 +289,9 @@
     var finals = state.sections.filter(isFinal).length;
     if (dbStatus === 'loading') return 'Loading your saved guides…';
     if (editState) {
-      var activeNow = state.sections.filter(function (s) { return s.status === 'editing'; }).length;
-      return editState.done + ' of ' + editState.total + ' done in this pass — editing ' + activeNow + ' now…';
+      var activeNow = state.sections.filter(function (s) { return s.status === 'editing'; }).length, waitingNow = (editState.queue || []).length;
+      if (editState.stopped) return editState.done + ' of ' + editState.total + ' done in this pass — stopping…';
+      return editState.done + ' of ' + editState.total + ' done in this pass — editing ' + activeNow + ' now' + (waitingNow ? ', ' + waitingNow + ' waiting ' + (waitingNow === 1 ? 'its' : 'their') + ' turn' : '') + '…';
     }
     var line = total + ' guide' + plural(total) + ' · ' + edited + ' edited · ' + finals + ' final';
     if (errored) line += ' · ' + errored + ' needs attention';
@@ -372,7 +466,7 @@
       '<label class="speed-pick" title="Close paragraph breaks that fall mid-thought (Descript breaks on pauses)"><input type="checkbox" data-action="set-repair"' + (repairParagraphs ? ' checked' : '') + (editRunning ? ' disabled' : '') + '> Fix mid-thought breaks</label>' +
       '<label class="speed-pick" title="How many guides to edit at the same time">Speed <select data-action="set-concurrency"' + (editRunning ? ' disabled' : '') + '><option value="1"' + (concurrency === 1 ? ' selected' : '') + '>1 at a time</option><option value="2"' + (concurrency === 2 ? ' selected' : '') + '>2 at a time</option></select></label>' +
       '<button type="button" class="btn btn-edit" data-action="edit-all"' + (editRunning || loading || pulling ? ' disabled' : '') + '>' + editLabel + '</button>' +
-      (editRunning ? '<button type="button" class="btn btn-ghost" data-action="stop-edit">Stop</button>' : '') + '</div>' +
+      (editRunning ? '<button type="button" class="btn btn-ghost" data-action="stop-edit"' + (editState && editState.stopped ? ' title="Still waiting for a call to stop. Click again to let go of it."' : '') + '>' + (editState && editState.stopped ? 'Stopping…' : 'Stop') + '</button>' : '') + '</div>' +
       '</div>' +
       (loading ? renderSkeleton() :
         renderPull() +

@@ -56,7 +56,9 @@ function makePage() {
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const tick = () => new Promise((r) => setTimeout(r, 5));
-const editor = (answer) => ({ json: () => Promise.resolve(answer) });
+// A stand-in for the edit pass. It answers in JSON, the shape the editor used before rows, which the page still reads.
+const reply = (answer) => Promise.resolve({ text: JSON.stringify(answer), truncated: false, modelTierApplied: 'quick' });
+const editor = (answer) => () => reply(answer);
 const nothing = { edits: [], verses: [], joins: [], misquotes: [], nonsensical: [], summary: '' };
 let nextId = 1;
 const guide = (P, name, raw, more) => { const s = Object.assign({ id: 'g' + (nextId++), name, raw: raw || '', corrected: '', editedFromRaw: null, status: 'draft', edits: [], verses: [], captions: '', writtenId: '', writtenUsed: null, approvedAt: 0 }, more || {}); P.state.sections.push(s); return s; };
@@ -242,7 +244,7 @@ test('4.9: the written script is evidence for a change the wording rule allows �
   const P = makePage();
   const s = guide(P, 'Luke – Chapter 24', 'is that not how it goes. god does the very thing he promised');
   let calls = 0;
-  await P.runEditOnSection(s, { json: () => { calls += 1; return Promise.resolve(Object.assign({}, nothing, { edits: [{ find: 'Is that not how it goes.', replace: 'Is that not how it goes?', source: 'script' }] })); } },
+  await P.runEditOnSection(s, () => { calls += 1; return reply(Object.assign({}, nothing, { edits: [{ find: 'Is that not how it goes.', replace: 'Is that not how it goes?', source: 'script' }] })); },
     null, false, { id: 'wL', title: 'Luke 24 — Jones', text: WRITTEN_LUKE });
   assert.strictEqual(calls, 1, 'one guide is one call');
   assert.strictEqual(s.corrected, 'Is that not how it goes? God does the very thing he promised.');

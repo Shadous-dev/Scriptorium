@@ -24,6 +24,8 @@ jobs:
         run: node test/descript-names.test.js
       - name: Edit rules hold
         run: node test/edit-rules.test.js
+      - name: The edit pass asks once, keeps what arrived, and runs one queue
+        run: node test/edit-run.test.js
       - name: Written scripts and sign-off hold
         run: node test/written-scripts.test.js
       - name: Reference checks hold

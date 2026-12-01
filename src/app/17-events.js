@@ -76,6 +76,7 @@
     else if (action === 'edit-all') editAll();
     else if (action === 'stop-edit') stopEdit();
     else if (action === 'redo-section') askRedo(id);
+    else if (action === 'drop-partial') dropPartial(id);
     else if (action === 'conclude') conclude();
     else if (action === 'download-captions') downloadCaptions(id);
     else if (action === 'download-all-captions') downloadAllCaptions();

@@ -11,11 +11,12 @@
              misheard: [], nonsensical: [], edits: [], unapplied: [], verses: [], method: '',
              status: 'draft', error: null, editedAt: null, captions: '', descriptId: '', descriptName: '', suggested: [], misquotes: [],
              approvedAt: 0,                                   // when a person signed this off as the Final Transcript; 0 = not signed off
+             attempts: [], partial: null, unread: [],         // 4.13: the last few edit calls and how each ended; what an unfinished answer left; lines of the last answer that could not be read
              writtenId: '', writtenUsed: null };              // the written script chosen by hand ('' = let the page match one, 'none' = use none); what the last edit pass used
   }
   function defaultState() {
     return { bookTitle: '', wordsToSearchFor: '', sections: [newSectionRaw('s1')],
-             nextId: 2, lastEditAt: null, approved: false, docResult: null, lastDoc: null, createdAt: 0, touchedAt: 0 };
+             nextId: 2, lastEditAt: null, lastPass: null, approved: false, docResult: null, lastDoc: null, createdAt: 0, touchedAt: 0 };
   }
   function loadSeed() {
     try {
@@ -26,8 +27,7 @@
   }
 
   var state = loadSeed();
-  var editState = null;        // { total, done } while an Edit All run is in progress
-  var editControllers = [];    // in-flight AbortControllers, for Stop
+  var editState = null;        // the edit run while one is going: its queue, the calls that are out, and its counts (21-edit-run.js)
   var flash = null;            // one-line in-page message (replaces browser alerts)
   var confirmState = null;     // { title, body, warn, confirmLabel, onConfirm }
   var clearing = false;

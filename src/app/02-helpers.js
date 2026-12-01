@@ -57,7 +57,9 @@
   function touchBook() { state.touchedAt = Date.now(); }
   // Links come from the shared store and from a connector's answer. Only an ordinary https link is ever shown as one.
   function safeLink(url) { url = String(url == null ? '' : url).trim(); return /^https:\/\/[^\s"'<>]+$/i.test(url) ? url : ''; }
-  function needsEdit(s) { return !!s.raw.trim() && (s.status !== 'edited' || s.raw !== s.editedFromRaw); }
+  // A guide needs the edit pass when it has never had one, when its 1st Draft has changed since, or when an edit of it
+  // stopped part-way and what arrived is waiting to be carried on (4.13).
+  function needsEdit(s) { return !!s.raw.trim() && (s.status !== 'edited' || s.raw !== s.editedFromRaw || !!s.partial); }
 
   /* The stages of a guide (SOURCE-OF-TRUTH, "The words this document uses"): the 1st Draft Transcript is what
      Descript heard; the Edited Transcript is that after the edit pass and any corrections by hand; the Final

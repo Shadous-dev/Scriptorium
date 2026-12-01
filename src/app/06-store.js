@@ -46,15 +46,22 @@
   function readAll(path) { return dbRoot.collection(path).limit(1000).get(); }
   function newBookId() { return 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
+  // A guide whose edit call is out is saved as what it was before the call: if the page is closed in the meantime,
+  // an Edited or Final Transcript comes back as one (4.5). What an unfinished answer left, and the record of each
+  // attempt, are saved with the guide (4.13); the fields are listed here and in docToSection, or they would be dropped.
   function sectionToDoc(s) {
+    var out = s.status === 'editing', was = s.before || {};
     return { name: s.name || '', raw: s.raw || '', corrected: s.corrected || '',
              editedFromRaw: s.editedFromRaw == null ? '' : s.editedFromRaw, hasEditedFrom: s.editedFromRaw != null,
              summary: s.summary || '', changeCount: s.changeCount || 0, misheard: s.misheard || [], nonsensical: s.nonsensical || [],
              edits: s.edits || [], unapplied: s.unapplied || [], verses: s.verses || [], method: s.method || '',
-             status: s.status || 'draft', error: s.error || '', editedAt: s.editedAt || 0, descriptId: s.descriptId || '', descriptName: s.descriptName || '',
+             status: out ? (was.status || 'draft') : (s.status || 'draft'), error: (out ? was.error : s.error) || '', editedAt: s.editedAt || 0, descriptId: s.descriptId || '', descriptName: s.descriptName || '',
              suggested: s.suggested || [], misquotes: s.misquotes || [],
              approvedAt: Number(s.approvedAt) || 0, writtenId: s.writtenId || '',
-             writtenUsed: s.writtenUsed ? { id: String(s.writtenUsed.id || ''), title: String(s.writtenUsed.title || '') } : null };
+             writtenUsed: s.writtenUsed ? { id: String(s.writtenUsed.id || ''), title: String(s.writtenUsed.title || '') } : null,
+             attempts: (s.attempts || []).slice(-ATTEMPTS_MAX), unread: (s.unread || []).slice(0, UNREADABLE_MAX),
+             partial: s.partial ? { key: String(s.partial.key || ''), at: Number(s.partial.at) || 0, of: Number(s.partial.of) || 0, part: Number(s.partial.part) || 1,
+                                    rows: s.partial.rows || [], unread: (s.partial.unread || []).slice(0, UNREADABLE_MAX) } : null };
   }
   // What comes back from the store was written by this page, an older version of it, or anyone with access using
   // another tool. So it is read as data of a known shape: a status the page knows, and lists of flat rows.
@@ -66,6 +73,21 @@
       Object.keys(row).forEach(function (k) { var v = row[k]; if (v == null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') out[k] = v; });
       return out;
     });
+  }
+  // One edit call, as it was written down: numbers, and a few short words. Nothing else is taken from the store.
+  function attemptRows(list) {
+    function num(v) { v = Number(v); return (v > 0 && isFinite(v)) ? Math.round(v) : 0; }
+    return flatRows(list).slice(-ATTEMPTS_MAX).map(function (a) {
+      return { at: num(a.at), ms: num(a.ms), waitMs: num(a.waitMs), outcome: String(a.outcome || '').slice(0, 40), why: String(a.why || '').slice(0, 40),
+               message: String(a.message || '').slice(0, 200), sent: num(a.sent), got: num(a.got), rows: num(a.rows), applied: num(a.applied), held: num(a.held),
+               unplaced: num(a.unplaced), unreadable: num(a.unreadable), kept: num(a.kept), reach: num(a.reach), part: num(a.part) || 1, tier: String(a.tier || '').slice(0, 20) };
+    });
+  }
+  // What an unfinished answer left: where the next call starts, and the rows already in hand.
+  function partialFromDoc(p) {
+    if (!p || typeof p !== 'object' || Array.isArray(p) || typeof p.key !== 'string' || !(Number(p.at) > 0)) return null;
+    return { key: p.key.slice(0, 200), at: Math.round(Number(p.at)), of: Math.round(Number(p.of)) || 0, part: Math.round(Number(p.part)) || 1, rows: flatRows(p.rows),
+             unread: (Array.isArray(p.unread) ? p.unread : []).filter(function (t) { return typeof t === 'string'; }).slice(0, UNREADABLE_MAX).map(function (t) { return t.slice(0, UNREADABLE_CHARS); }) };
   }
   function docToSection(id, d, captions) {
     d = (d && typeof d === 'object') ? d : {};
@@ -80,18 +102,27 @@
              status: STATUSES.hasOwnProperty(d.status) ? d.status : 'draft', error: d.error ? String(d.error) : null, editedAt: Number(d.editedAt) || null, descriptId: String(d.descriptId || ''), descriptName: String(d.descriptName || ''),
              suggested: flatRows(d.suggested), misquotes: flatRows(d.misquotes),
              approvedAt: Number(d.approvedAt) || 0, writtenId: String(d.writtenId || ''),
-             writtenUsed: (d.writtenUsed && d.writtenUsed.id) ? { id: String(d.writtenUsed.id), title: String(d.writtenUsed.title || '') } : null };
+             writtenUsed: (d.writtenUsed && d.writtenUsed.id) ? { id: String(d.writtenUsed.id), title: String(d.writtenUsed.title || '') } : null,
+             attempts: attemptRows(d.attempts), partial: partialFromDoc(d.partial),
+             unread: flatRows(d.unread).slice(0, UNREADABLE_MAX).map(function (r) { return { text: String(r.text || '').slice(0, UNREADABLE_CHARS) }; }) };
   }
   // The book's own document. The counts are there so the library can describe a book without opening it.
   // `approved` is the whole-book tick that earlier versions kept. It is carried, never set: see applyStored.
   function metaToDoc() {
     return { bookTitle: state.bookTitle || '', wordsToSearchFor: state.wordsToSearchFor || '',
              order: state.sections.map(function (s) { return s.id; }), nextId: state.nextId || 2,
-             lastEditAt: state.lastEditAt || 0, approved: !!state.approved, createdAt: state.createdAt || 0, touchedAt: state.touchedAt || 0,
+             lastEditAt: state.lastEditAt || 0, lastPass: passFromDoc(state.lastPass), approved: !!state.approved, createdAt: state.createdAt || 0, touchedAt: state.touchedAt || 0,
              finalCount: state.sections.filter(isFinal).length,
              scriptCount: state.sections.filter(function (s) { return s.raw.trim() || s.name.trim(); }).length,
              editedCount: state.sections.filter(function (s) { return s.status === 'edited'; }).length,
              lastDoc: state.lastDoc ? { url: String(state.lastDoc.url || ''), at: Number(state.lastDoc.at) || 0, kind: String(state.lastDoc.kind || 'doc') } : null };
+  }
+
+  // How the last edit pass went, for the overview: counts and times only.
+  function passFromDoc(p) {
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+    function num(v) { v = Number(v); return (v > 0 && isFinite(v)) ? Math.round(v) : 0; }
+    return { at: num(p.at), guides: num(p.guides), ok: num(p.ok), partial: num(p.partial), failed: num(p.failed), stopped: num(p.stopped), ms: num(p.ms), median: num(p.median), halted: String(p.halted || '').slice(0, 40) };
   }
 
   /* ---- One write at a time per document ----
@@ -240,6 +271,7 @@
     state.wordsToSearchFor = String(meta.wordsToSearchFor || '');
     state.nextId = Number(meta.nextId) || state.nextId;
     state.lastEditAt = Number(meta.lastEditAt) || null;
+    state.lastPass = passFromDoc(meta.lastPass);
     state.createdAt = Number(meta.createdAt) || 0;
     state.touchedAt = Number(meta.touchedAt) || 0;
     state.approved = !!meta.approved;
@@ -264,7 +296,8 @@
     });
     var maxNum = state.sections.reduce(function (m, s) { var n = Number(String(s.id).replace(/^s/, '')); return n > m ? n : m; }, 0);
     if (state.nextId <= maxNum) state.nextId = maxNum + 1;
-    state.sections.forEach(function (s) { if (s.status === 'editing') { s.status = 'draft'; s.error = null; } });
+    // A guide saved by an earlier version while its edit call was out. One that already had an Edited Transcript still has it (4.5).
+    state.sections.forEach(function (s) { if (s.status === 'editing') { s.status = (s.corrected && s.editedFromRaw != null) ? 'edited' : 'draft'; s.error = null; } });
   }
 
   // Keyed by document id, on an object with nothing inherited: a document somebody named "constructor" or
@@ -327,7 +360,7 @@
     collapsed = {};
     (prefGet('collapsed.' + book, []) || []).forEach(function (id) { collapsed[id] = true; });
   }
-  function resetBookUi() { flash = null; saveError = null; editState = null; confirmState = null; captionOpen = {}; captionMemo = {}; pull = null; writtenPick = {}; refEdit = null; }
+  function resetBookUi() { flash = null; saveError = null; editState = null; editStarting = false; confirmState = null; captionOpen = {}; captionMemo = {}; pull = null; writtenPick = {}; refEdit = null; }
 
   function openBook(id) {
     flushSaves();

@@ -21,14 +21,17 @@ const source = ['02-helpers.js', '03-text.js', '09-prompts.js', '10-edit-pipelin
 const P = new Function(`
   var state = { bookTitle: 'John', wordsToSearchFor: 'Elihu, Zophar', sections: [] }, bookId = 'b1', root = null;
   ${source}
-  return { state, numberFromWords, fixReferences, fixNames, fixCapitals, mechanics, soundsAlike, wordingProblem, guardEdits, runEditOnSection, buildEditsPrompt, promptHeader, handEditRows, safeLink,
+  return { state, parseAnswer, answerReach, editSummary, editFailSentence, numberFromWords, fixReferences, fixNames, fixCapitals, mechanics, soundsAlike, wordingProblem, guardEdits, runEditOnSection, buildEditsPrompt, promptHeader, handEditRows, safeLink,
            layoutBlocks, blocksToPlain, blocksToHtml, normalizeVerseQuotes, isFinal, isStale };
 `)();
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const script = (raw) => ({ id: 's1', name: 'John – Chapter 19', raw, corrected: '', edits: [], status: 'draft' });
-const editor = (answer) => ({ json: () => Promise.resolve(answer) });      // a stand-in for the edit pass, answering as told
+// A stand-in for the edit pass, answering as told. An answer given as an object is sent as JSON, the shape the editor
+// used before rows: the page still reads that (parseAnswer), and these older checks keep proving it.
+const reply = (answer) => Promise.resolve({ text: typeof answer === 'string' ? answer : JSON.stringify(answer), truncated: false, modelTierApplied: 'quick' });
+const editor = (answer) => () => reply(answer);
 
 /* ---- 4.1 and 4.2: the wording guard ---- */
 
@@ -156,10 +159,25 @@ test('the instructions tell the editor the same rules the page enforces', () => 
   const prompt = P.buildEditsPrompt(script('x'), 'x');
   assert.ok(/must SOUND like what was transcribed/.test(prompt));
   assert.ok(/NIV, sometimes the ESV: never change a quotation to match a verse/.test(prompt));
-  assert.ok(/"misquotes":\[\{"said":"","verse":"","reference":""\}\]/.test(prompt));
+  assert.ok(/report it in a Q row/.test(prompt) && /\nQ \| said \| verse \| reference — a quotation that matches neither the NIV nor the ESV/.test(prompt));
   assert.ok(/Bible references in digits/.test(prompt) && /keep the words "chapter" and "verse"/.test(prompt));
+  // 4.6, section 5: the answer is asked for as rows, in the order of the transcript, ending with END — never as JSON, and with no summary.
+  assert.ok(/as ROWS, not a rewrite: one row per line, every kind together in transcript order, top to bottom/.test(prompt));
+  ['E | find | replace', 'M | find | replace | note', 'F | find | replace | note', 'V | reference | first words | last words | canonical | doubt', 'J | last words | first words', 'Q | said | verse | reference', 'N | sentence | issue']
+    .forEach((row) => assert.ok(prompt.indexOf('\n' + row + ' — ') !== -1, 'the instructions describe the row ' + row));
+  assert.ok(/\nEND — always the last line, by itself/.test(prompt));
+  assert.ok(/copied CHARACTER FOR CHARACTER from the transcript below/.test(prompt) && /never crossing a blank line/.test(prompt) && /without the opening quotation mark/.test(prompt));
+  assert.ok(!/"edits"|"verses"|summary|Return ONLY this JSON/.test(prompt), 'nothing asks for JSON, field names or a summary any more');
   const overhead = prompt.length - 'x'.length;
-  assert.ok(overhead < 5800, 'the fixed instructions grew to ' + overhead + ' characters — every one is paid for on every script (4.6)');
+  assert.ok(overhead <= 5458, 'the fixed instructions grew to ' + overhead + ' characters — every one is paid for on every script (4.6). They were 5,458 here before the answer became rows, and must not pass that');
+  // Rule 5 is sent only with a written script, and now names the row's last field instead of a JSON one.
+  const withScript = P.buildEditsPrompt(script('x'), 'x', 'What the teacher wrote.');
+  assert.ok(/End the row of an edit it supports with one more field: script\./.test(withScript) && !/"source"/.test(withScript));
+  assert.ok(withScript.length - 'x'.length - 'What the teacher wrote.'.length <= 6213, 'with a written script the fixed instructions were 6,213 characters here before, and must not pass that');
+  // A call that carries on from an unfinished answer says so, and sends only what it is given.
+  const later = P.buildEditsPrompt(script('x'), 'the rest', '', null, true);
+  assert.ok(/This is the LATER PART of a longer transcript; the part before it is already done\. The rules are unchanged\.\nTRANSCRIPT:\n"""\nthe rest\n"""$/.test(later));
+  assert.ok(!/LATER PART/.test(prompt));
 });
 
 test('only an ordinary https link is ever shown as a link', () => {
@@ -268,8 +286,8 @@ test('found in review: words already in capitals are left alone, and a decimal k
 test('found in review: a break closed up mid-thought leaves no capital stranded in the middle of the sentence', async () => {
   const s = script('and the women took the spices\n\nwent to the tomb early.\n\nthen they left');
   let sent = '';
-  await P.runEditOnSection(s, { json: (prompt) => { sent = /TRANSCRIPT:\n"""\n([\s\S]*)\n"""/.exec(prompt)[1];
-    return Promise.resolve({ edits: [], verses: [], joins: [{ endsWith: 'took the spices', startsWith: 'went to the tomb' }], misquotes: [], nonsensical: [], summary: '' }); } });
+  await P.runEditOnSection(s, (prompt) => { sent = /TRANSCRIPT:\n"""\n([\s\S]*)\n"""/.exec(prompt)[1];
+    return reply({ edits: [], verses: [], joins: [{ endsWith: 'took the spices', startsWith: 'went to the tomb' }], misquotes: [], nonsensical: [], summary: '' }); });
   assert.strictEqual(sent, 'And the women took the spices\n\nwent to the tomb early.\n\nThen they left', 'a paragraph after one with no full stop is not capitalised before the edit pass');
   assert.strictEqual(s.corrected, 'And the women took the spices went to the tomb early.\n\nThen they left.');
   // The editor may capitalise that word itself while also closing the break. The capital is taken back.
@@ -288,7 +306,7 @@ test('found in review: a break closed up mid-thought leaves no capital stranded 
 
 test('found in review: a transcript changed while the edit pass runs is marked as changed since', async () => {
   const s = script('welcome back my friends');
-  await P.runEditOnSection(s, { json: () => { s.raw = 'welcome back my dear friends'; return Promise.resolve({ edits: [], verses: [], joins: [], misquotes: [], nonsensical: [], summary: '' }); } });
+  await P.runEditOnSection(s, () => { s.raw = 'welcome back my dear friends'; return reply({ edits: [], verses: [], joins: [], misquotes: [], nonsensical: [], summary: '' }); });
   assert.strictEqual(s.editedFromRaw, 'welcome back my friends');
   assert.ok(P.isStale(s), 'the Edited Transcript was made from the older text');
 });
@@ -306,6 +324,199 @@ test('a new edit pass takes a Final Transcript back to Edited, and a changed 1st
   await P.runEditOnSection(s, editor({ edits: [], verses: [], joins: [], misquotes: [], nonsensical: [], summary: '' }));
   assert.strictEqual(s.approvedAt, 0);
   assert.ok(!P.isFinal(s));
+});
+
+/* ---- Section 5 and 4.13: the answer is read as rows, and for everything in it that is whole ---- */
+
+const ROWS = [
+  'E | Welcome back my friends | Welcome back, my friends.',
+  'M | Eli who | Elihu | listed name',
+  'F | the land of us | the land of Uz | place name',
+  'V | Verse one | In the land of Uz | blameless and upright | Job 1:1',
+  'V |  | The Lord gave and | name of the Lord be praised | Job 1:21 | could be verse 20',
+  'J | so he went home | and sat down',
+  'Q | money is the root of all evil | For the love of money is a root of all kinds of evil | 1 Timothy 6:10',
+  'N | And so the the. | a word seems to be missing',
+  'END'
+].join('\n');
+
+test('rows: each kind of row becomes what the rest of the pass has always worked from', () => {
+  const a = P.parseAnswer(ROWS);
+  assert.strictEqual(a.complete, true);
+  assert.strictEqual(a.format, 'rows');
+  assert.deepStrictEqual(a.unreadable, []);
+  assert.deepStrictEqual(a.edits, [
+    { find: 'Welcome back my friends', replace: 'Welcome back, my friends.' },
+    { find: 'Eli who', replace: 'Elihu', kind: 'misheard', note: 'listed name' },
+    { find: 'the land of us', replace: 'the land of Uz', kind: 'verse-fix', note: 'place name' }
+  ]);
+  assert.deepStrictEqual(a.verses, [
+    { reference: 'Verse one', startsWith: 'In the land of Uz', endsWith: 'blameless and upright', canonical: 'Job 1:1', confidence: 'high', note: '' },
+    { reference: '', startsWith: 'The Lord gave and', endsWith: 'name of the Lord be praised', canonical: 'Job 1:21', confidence: 'low', note: 'could be verse 20' }
+  ], 'a last field on a verse row is a doubt, and its being there is what marks the reference as unsure (4.3)');
+  assert.deepStrictEqual(a.joins, [{ endsWith: 'so he went home', startsWith: 'and sat down' }]);
+  assert.deepStrictEqual(a.misquotes, [{ said: 'money is the root of all evil', verse: 'For the love of money is a root of all kinds of evil', reference: '1 Timothy 6:10' }]);
+  assert.deepStrictEqual(a.nonsensical, [{ original: 'And so the the.', issue: 'a word seems to be missing' }]);
+  assert.deepStrictEqual(a.rows.map((r) => r.k), ['E', 'M', 'F', 'V', 'V', 'J', 'Q', 'N'], 'and the order the rows came in is kept');
+});
+
+test('rows: a last field of "script" says the written script supported the edit', () => {
+  const a = P.parseAnswer('E | Is that so. | Is that so? | script\nM | bill dad | Bildad | a name | script\nM | so far | Zophar | script\nEND');
+  assert.deepStrictEqual(a.edits, [
+    { find: 'Is that so.', replace: 'Is that so?', source: 'script' },
+    { find: 'bill dad', replace: 'Bildad', kind: 'misheard', note: 'a name', source: 'script' },
+    { find: 'so far', replace: 'Zophar', kind: 'misheard', source: 'script' }
+  ]);
+});
+
+test('rows: blank lines, a code fence, bullets, numbers, stray spaces, Windows line ends and a table layout are all read', () => {
+  const messy = '```text\r\n\r\n- E | one two | one, two\r\n2. M |  Eli who|Elihu |  a name \r\n   * J | went home | and sat\r\n| N | And so the the. | a word missing |\r\n|---|---|---|\r\nE | BEARINGS |\r\n**END**\r\n```\r\nThat is everything.';
+  const a = P.parseAnswer(messy);
+  assert.strictEqual(a.complete, true);
+  assert.deepStrictEqual(a.unreadable, [], 'what follows END is not part of the answer');
+  assert.deepStrictEqual(a.edits, [{ find: 'one two', replace: 'one, two' }, { find: 'Eli who', replace: 'Elihu', kind: 'misheard', note: 'a name' }, { find: 'BEARINGS', replace: '' }]);
+  assert.deepStrictEqual(a.joins, [{ endsWith: 'went home', startsWith: 'and sat' }]);
+  assert.deepStrictEqual(a.nonsensical, [{ original: 'And so the the.', issue: 'a word missing' }]);
+});
+
+test('rows: quotation marks and apostrophes need no escaping — the reason JSON was dropped', () => {
+  const a = P.parseAnswer('E | he said don\'t go | he said, "Don\'t go."\nE | "why," she asked. | "Why?" she asked.\nEND');
+  assert.deepStrictEqual(a.edits, [{ find: 'he said don\'t go', replace: 'he said, "Don\'t go."' }, { find: '"why," she asked.', replace: '"Why?" she asked.' }]);
+});
+
+test('4.13: a row the page cannot read costs that row — it is counted, kept to show, and never applied', () => {
+  const a = P.parseAnswer([
+    'Here are the rows:',                       // a sentence before the rows
+    'E | one two | one, two',
+    'E | only the find',                        // too few fields
+    'X | what | is this',                       // not a kind of row
+    'E |  | nothing to look for',               // an empty find
+    'V | Verse 2 | only the first words',       // too few fields for a verse
+    'J | before the break',
+    'E | a | b | c | d | e',                    // too many
+    'M | Eli who | Elihu | a name',
+    'END'
+  ].join('\n'));
+  assert.strictEqual(a.complete, true);
+  assert.deepStrictEqual(a.edits.map((e) => e.find), ['one two', 'Eli who']);
+  assert.strictEqual(a.unreadable.length, 7);
+  assert.deepStrictEqual(a.unreadableAt, [0, 1, 1, 1, 1, 1, 1], 'and where in the answer each one fell is known');
+  assert.ok(a.unreadable.indexOf('E | only the find') !== -1);
+  const long = P.parseAnswer('E | ' + 'x'.repeat(900) + '\nEND');
+  assert.ok(long.unreadable[0].length <= 200, 'what is kept to show is kept short');
+});
+
+test('4.13: only END says the answer reached the end, and a last line that stops mid-row is never used', () => {
+  const cut = P.parseAnswer('E | one two | one, two\nM | Eli who | Elihu | a name\nE | the dog and | the dog, a');
+  assert.strictEqual(cut.complete, false);
+  assert.deepStrictEqual(cut.edits.map((e) => e.find), ['one two', 'Eli who'], 'half a row can look like a whole one, so it is dropped');
+  assert.deepStrictEqual(cut.unreadable, [], 'and it is not counted as damaged: it simply had not finished');
+  const whole = P.parseAnswer('E | one two | one, two\nM | Eli who | Elihu | a name\n');
+  assert.strictEqual(whole.complete, false, 'no END, so not finished');
+  assert.strictEqual(whole.edits.length, 2, 'but a last line that did end is a whole row');
+  ['END', 'end', 'END.', '**END**', '| END |', '  END  '].forEach((mark) => assert.strictEqual(P.parseAnswer('E | a b | a, b\n' + mark).complete, true, mark));
+  assert.strictEqual(P.parseAnswer('E | the end | The End').complete, false, 'a row that happens to say "end" is not the mark');
+  assert.strictEqual(P.parseAnswer('END').complete, true, 'nothing to change is a finished answer too');
+  assert.deepStrictEqual(P.parseAnswer('').rows, []);
+  assert.strictEqual(P.parseAnswer(null).complete, false);
+});
+
+const JSON_ANSWER = {
+  edits: [{ find: 'Welcome back my friends', replace: 'Welcome back, my friends.' }, { find: 'Eli who', replace: 'Elihu', kind: 'misheard', note: 'listed name' },
+          { find: 'the land of us', replace: 'the land of Uz', kind: 'verse-fix', note: 'place name' }],
+  verses: [{ reference: 'Verse one', startsWith: 'In the land of Uz', endsWith: 'blameless and upright', canonical: 'Job 1:1', confidence: 'high', note: '' },
+           { reference: '', startsWith: 'The Lord gave and', endsWith: 'name of the Lord be praised', canonical: 'Job 1:21', confidence: 'low', note: 'could be verse 20' }],
+  joins: [{ endsWith: 'so he went home', startsWith: 'and sat down' }],
+  misquotes: [{ said: 'money is the root of all evil', verse: 'For the love of money is a root of all kinds of evil', reference: '1 Timothy 6:10' }],
+  nonsensical: [{ original: 'And so the the.', issue: 'a word seems to be missing' }],
+  summary: 'Fixed punctuation.'
+};
+
+test('fallback: an answer sent as JSON, the old shape, is read to the same lists as the rows', () => {
+  const rows = P.parseAnswer(ROWS);
+  ['the JSON alone', 'in a code fence', 'with a sentence in front'].forEach((how, n) => {
+    const text = n === 0 ? JSON.stringify(JSON_ANSWER) : n === 1 ? '```json\n' + JSON.stringify(JSON_ANSWER, null, 2) + '\n```' : 'Here is the JSON you asked for:\n' + JSON.stringify(JSON_ANSWER);
+    const a = P.parseAnswer(text);
+    assert.strictEqual(a.format, 'json', how);
+    assert.strictEqual(a.complete, true, how);
+    ['edits', 'verses', 'joins', 'misquotes', 'nonsensical'].forEach((list) => assert.deepStrictEqual(a[list], rows[list], how + ': ' + list));
+  });
+  const odd = P.parseAnswer(JSON.stringify({ edits: [{ replace: 'no find' }, null, { find: 'a b', replace: 'a, b' }], verses: 'not a list', misquotes: [{ said: '' }] }));
+  assert.deepStrictEqual(odd.edits, [{ find: 'a b', replace: 'a, b' }]);
+  assert.strictEqual(odd.unreadable.length, 3, 'an entry with nothing to look for is counted, not silently dropped');
+});
+
+test('fallback: JSON that does not parse is gone through object by object — and is never taken for a finished answer', () => {
+  // One quotation mark left unescaped: the slip that used to throw a whole answer away.
+  const good = JSON.stringify(JSON_ANSWER);
+  const slip = good.replace('"replace":"Elihu"', '"replace":"Elihu "the Buzite""');
+  assert.throws(() => JSON.parse(slip));
+  const a = P.parseAnswer(slip);
+  assert.strictEqual(a.format, 'json-salvaged');
+  assert.strictEqual(a.complete, false);
+  assert.deepStrictEqual(a.edits.map((e) => e.find), ['Welcome back my friends', 'the land of us'], 'every edit but the damaged one');
+  assert.strictEqual(a.verses.length, 2);
+  assert.strictEqual(a.joins.length, 1);
+  assert.strictEqual(a.misquotes.length, 1);
+  assert.strictEqual(a.nonsensical.length, 1);
+  assert.strictEqual(a.unreadable.length, 1);
+  assert.ok(/Eli who/.test(a.unreadable[0]), 'the damaged one is kept to show');
+  // Cut short in the middle of the second verse.
+  const short = good.slice(0, good.indexOf('The Lord gave and') + 8);
+  const b = P.parseAnswer(short);
+  assert.strictEqual(b.complete, false);
+  assert.strictEqual(b.edits.length, 3);
+  assert.strictEqual(b.verses.length, 1, 'the verse that had not finished is not used');
+  assert.deepStrictEqual(b.unreadable, []);
+  // Braces and brackets inside a string do not confuse it.
+  const tricky = '{"edits":[{"find":"he said {so} [twice]","replace":"he said, {so} [twice]"},{"find":"a \\"b\\" c","replace":"a, \\"b\\" c"}],"verses":[{"reference":"","startsWith":"x y';
+  assert.deepStrictEqual(P.parseAnswer(tricky).edits, [{ find: 'he said {so} [twice]', replace: 'he said, {so} [twice]' }, { find: 'a "b" c', replace: 'a, "b" c' }]);
+});
+
+test('4.13: how far an unfinished answer got is judged cautiously — the earlier of its last two placed rows', () => {
+  const text = 'One two three four.\n\nFive six seven eight.\n\nNine ten eleven twelve.\n\nThirteen fourteen fifteen.';
+  const row = (find) => ({ k: 'E', a: find, b: find + ',' });
+  const p2 = text.indexOf('Five'), p3 = text.indexOf('Nine');
+  // The last two rows sit in the second and third paragraphs: the second is asked for again, and only the first is kept.
+  assert.deepStrictEqual(P.answerReach([row('One two'), row('Five six'), row('Nine ten')], text), { stop: p2, keep: 1, loose: 1, late: [] });
+  // Both in the third: the third is asked for again.
+  assert.deepStrictEqual(P.answerReach([row('One two'), row('Five six'), row('Nine ten'), row('eleven twelve')], text), { stop: p3, keep: 2, loose: 2, late: [] });
+  // Nothing can be kept when the answer never left the first paragraph, or when fewer than two rows could be placed.
+  assert.strictEqual(P.answerReach([row('One two'), row('three four')], text).stop, 0);
+  assert.strictEqual(P.answerReach([row('Nine ten')], text).stop, 0);
+  assert.strictEqual(P.answerReach([row('not in the text'), row('nor this')], text).stop, 0);
+  // A row that cannot be placed never moves the mark forward.
+  const r = P.answerReach([row('One two'), row('Five six'), row('seven eight'), { k: 'V', a: '', b: 'no such words', c: 'at all', d: 'Job 1:1' }], text);
+  assert.deepStrictEqual(r, { stop: p2, keep: 1, loose: 1, late: [] });
+  // A verse row is found by its first words, from the start of the paragraph the edits have reached.
+  const v = P.answerReach([row('One two'), row('six seven'), { k: 'V', a: '', b: 'five six seven', c: 'eight', d: 'Job 1:1' }, row('Nine ten'), row('eleven twelve')], text);
+  assert.deepStrictEqual(v, { stop: p3, keep: 3, loose: 3, late: [] });
+  // The editor sometimes goes back for a fix it had passed. Such a row comes after the stop in the answer but belongs
+  // before it in the transcript, and the call that carries on will never see that part: the row is kept.
+  const back = P.answerReach([row('One two'), row('Five six'), row('Nine ten'), row('eleven twelve'), row('three four')], text);
+  assert.deepStrictEqual(back, { stop: p3, keep: 2, loose: 2, late: [4] });
+  // But not a row whose words are also in the part still to be asked for: that one will come again.
+  const twice = 'One two three.\n\nFive six seven.\n\nNine ten. One two again.\n\nThe end of it.';
+  assert.deepStrictEqual(P.answerReach([row('Five six'), row('Nine ten'), row('The end'), row('One two')], twice).late, []);
+});
+
+test('the one-line summary is counted by the page, and every way a call can fail has its own plain sentence', () => {
+  assert.strictEqual(P.editSummary({ grammar: 12, misheard: 2, verseFixes: 0, joins: 1, verses: 9, misquotes: 0, nonsense: 1 }),
+    '12 punctuation and grammar fixes, 2 misheard words or names, 1 paragraph break closed, 9 verses found, 1 sentence to double-check.');
+  assert.strictEqual(P.editSummary({ grammar: 1, misheard: 1, verseFixes: 1, joins: 0, verses: 1, misquotes: 1, nonsense: 0 }),
+    '1 punctuation or grammar fix, 1 misheard word or name, 1 mishearing fixed inside a verse, 1 verse found, 1 quotation for the teacher.');
+  assert.strictEqual(P.editSummary({}), 'The edit pass found nothing to change.');
+  const codes = ['invalid_request', 'prompt_too_large', 'not_granted', 'session_expired', 'sampling_disabled', 'not_declared', 'rate_limited', 'refused', 'empty_completion',
+                 'invalid_json', 'upstream_error', 'capability_disabled', 'capability_removed', 'transform_error', 'queue_overflow', 'truncated', 'no_end', 'unreadable', 'damaged', 'too_long', 'page_problem'];
+  const seen = {};
+  codes.forEach((code) => {
+    const sentence = P.editFailSentence(code);
+    assert.ok(sentence && sentence.length > 20 && !/undefined/.test(sentence), code);
+    assert.ok(!/_|\bcode\b|JSON|upstream|token|exception/i.test(sentence), code + ' is said in plain words: ' + sentence);
+    seen[sentence] = (seen[sentence] || []).concat([code]);
+  });
+  assert.ok(Object.keys(seen).length >= 16, 'the sentences tell the causes apart');
+  assert.strictEqual(P.editFailSentence('a_code_from_the_future'), P.editFailSentence('upstream_error'), 'a code the page has never heard of is treated as a dropped connection');
 });
 
 (async () => {

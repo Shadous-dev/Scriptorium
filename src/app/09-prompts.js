@@ -31,42 +31,60 @@
       '- Remove a line that is only a section label in capitals (e.g. BEARINGS). Words spoken in capitals for emphasis stay.\n' +
       '- Bible references in digits, never number words or a mix ("Isaiah 35:1", "chapter 12", "verse 3"); keep the words "chapter" and "verse" where spoken. Other numbers stay as spoken.\n' +
       '2. MISHEARD WORDS: plausible mishearings of a listed name or term ("Eli who" for Elihu, "so far" for Zophar), and other names where the sentence only makes sense with a different word. A correction must SOUND like what was transcribed — never swap in a different word that means the same.\n' +
-      '3. SCRIPTURE: the speaker quotes Bible verses, usually after a reference ("Verse one", "Job 2:4", "Isaiah 3 verses two through four"). Inside a quoted verse fix ONLY misheard words ("the land of us" to "the land of Uz"); change nothing else — not wording, order, capitalization, or punctuation, even where it looks wrong. Translations read oddly on purpose. The speaker quotes the NIV, sometimes the ESV: never change a quotation to match a verse. If one matches neither translation in meaning or a key word, leave it and report it under "misquotes".\n' +
+      '3. SCRIPTURE: the speaker quotes Bible verses, usually after a reference ("Verse one", "Job 2:4", "Isaiah 3 verses two through four"). Inside a quoted verse fix ONLY misheard words ("the land of us" to "the land of Uz"); change nothing else — not wording, order, capitalization, or punctuation, even where it looks wrong. Translations read oddly on purpose. The speaker quotes the NIV, sometimes the ESV: never change a quotation to match a verse. If one matches neither translation in meaning or a key word, leave it and report it in a Q row.\n' +
       '4. Flag any sentence that still makes no sense after your edits, with your best guess at what is wrong.\n' +
       // SOURCE-OF-TRUTH 4.9. Sent only for a guide that has a written script, so no other call pays for it (4.6).
       (hasWritten ? '5. WRITTEN SCRIPT: what the teacher wrote before recording is given below as a reference. The teacher did not read it out word for word, so NEVER change the transcript to match it. ' +
-        'Use it only as evidence for a fix rules 1 to 3 already allow: a misheard word or name, a question mark where a question was meant, a comma, where a sentence or a quotation ends. Add "source":"script" to an edit it supports. ' +
-        'Where the transcript looks wrong against it in another way — a word dropped or misheard as a different-sounding word, NOT the speaker rewording — still give the edit, with "source":"script"; the page lists it as a suggestion and leaves the transcript as spoken.\n' : '') +
+        'Use it only as evidence for a fix rules 1 to 3 already allow: a misheard word or name, a question mark where a question was meant, a comma, where a sentence or a quotation ends. End the row of an edit it supports with one more field: script. ' +
+        'Where the transcript looks wrong against it in another way — a word dropped or misheard as a different-sounding word, NOT the speaker rewording — still give the edit, ending in script; the page lists it as a suggestion and leaves the transcript as spoken.\n' : '') +
       '\n';
   }
 
-  // Verses come back as short anchors, not the whole quotation: the page finds the span between
+  /* ------------------------------------------------------------------
+     How the answer comes back — SOURCE-OF-TRUTH 4.6 and section 5.
+
+     Plain rows, one change to a line, every kind together in the order of
+     the transcript. Not JSON: the time a guide takes is the time Claude
+     spends writing, and a third of a JSON answer was key names and
+     punctuation. One unescaped quotation mark threw a whole JSON answer
+     away; a damaged row costs that row, and an answer that is cut off keeps
+     every row before the cut (4.13). parseAnswer in 10-edit-pipeline.js
+     reads these rows, and must be changed with them.
+
+     Nothing here asks for a summary: the page counts one from the rows.
+     ------------------------------------------------------------------ */
+
+  // A verse comes back as two short anchors, not the whole quotation: the page finds the span between
   // them in the corrected text itself (layoutBlocks), so Claude is never paid to re-type a verse.
+  // The last field is written only when the reference is in doubt: its being there is what marks it low (4.3).
   function versesSpec() {
-    return '"verses": every Bible quotation, in order. Each: "reference" — the reference phrase as spoken nearby, copied from the text ("Verse one", "Job 2:4"), or "" if none; ' +
-      '"startsWith" — the first 4 to 6 words of the quoted verse as it reads after your edits, copied exactly, without the opening quotation mark; "endsWith" — its last 4 to 6 words, likewise; ' +
-      '"canonical" — Book Chapter:Verse, or Chapter:Verse-Verse for a span ("Luke 1:30-33"), worked out from the book this script covers, the spoken reference, and the quoted words (count the verses it runs through); ' +
-      '"confidence" — "high" only when sure of the canonical reference, else "low"; "note" — "" when confident, else a few words on the doubt.\n' +
+    return 'V | reference | first words | last words | canonical | doubt — every Bible quotation. reference: the reference phrase as spoken nearby, copied from the text ("Verse one", "Job 2:4"), or nothing between the bars if none. ' +
+      'first words: the first 4 to 6 words of the quoted verse as it reads after your edits, copied exactly, without the opening quotation mark. last words: its last 4 to 6 words, likewise. ' +
+      'canonical: Book Chapter:Verse, or Chapter:Verse-Verse for a span ("Luke 1:30-33"), worked out from the book this script covers, the spoken reference, and the quoted words (count the verses it runs through). ' +
+      'doubt: a few words, ONLY when not sure of the canonical reference; when sure, end the row at canonical.\n' +
       'A quotation is the whole verse as it appears in the Bible, including narration inside it ("How will this be," Mary asked, "since I am a virgin?"), never the speaker’s commentary. In the corrected text each quoted verse is wrapped in double quotation marks; speech inside a verse uses single quotation marks.\n';
   }
   function joinsSpec() {
     if (!repairParagraphs) return '';
-    return '"joins": paragraph breaks that fall in the middle of one continuous thought (a breath, not a real new paragraph). Each: {"endsWith": "the last five or so words before the break", "startsWith": "the first five or so words after it"}, copied exactly as the text reads after your edits. Leave genuine paragraph changes alone, and never join across the start or end of a quoted verse.\n';
+    return 'J | last words | first words — a paragraph break that falls in the middle of one continuous thought (a breath, not a real new paragraph): the last five or so words before the break, then the first five or so words after it, copied exactly as the text reads after your edits. Leave genuine paragraph changes alone, and never join across the start or end of a quoted verse.\n';
   }
 
   var WRITTEN_PROMPT_MAX = 60000;      // characters of a written script sent with its guide
-  function buildEditsPrompt(section, text, written, gloss) {
+  // `later` is set when a call before this one stopped part-way: `text` is then only the part of the transcript
+  // not yet covered, from the start of a paragraph, and the editor is told so (4.6, 4.13).
+  function buildEditsPrompt(section, text, written, gloss, later) {
     written = String(written || '').trim().slice(0, WRITTEN_PROMPT_MAX);
     return promptHeader(section, !!written, gloss) +
-      'Return your corrections as a list of EDITS, not a rewrite. Each: "find" — a run of text copied CHARACTER FOR CHARACTER from the transcript below (same quotes, apostrophes, spacing), long enough to be unambiguous, usually 3 to 15 words, never crossing a blank line; "replace" — the corrected version of exactly that run. In order, one per occurrence. ' +
-      'Add "kind": "misheard" for a misheard word or name, or "verse-fix" for one inside a quoted verse, each with a "note" of a few words; grammar edits need neither.\n' +
+      'Return your corrections as ROWS, not a rewrite: one row per line, every kind together in transcript order, top to bottom; fields separated by " | ". No JSON, no field names, nothing before or after the rows. Example: E | Welcome back my friends | Welcome back, my friends\n' +
+      'E | find | replace — a grammar or punctuation edit. find: a run of text copied CHARACTER FOR CHARACTER from the transcript below (same quotes, apostrophes, spacing), long enough to be unambiguous, usually 3 to 15 words, never crossing a blank line. replace: the corrected version of exactly that run (nothing, to remove a label). One row per occurrence.\n' +
+      'M | find | replace | note — the same for a misheard word or name, with a note of a few words.\n' +
+      'F | find | replace | note — the same for a mishearing inside a quoted verse.\n' +
       versesSpec() +
       joinsSpec() +
-      '"misquotes": quotations that match neither the NIV nor the ESV. Each: "said" — the speaker’s words, copied; "verse" — how the verse reads; "reference".\n' +
-      '"nonsensical": sentences that still make no sense after your edits. "summary": one or two plain sentences on what you corrected.\n\n' +
-      'Return ONLY this JSON object:\n' +
-      '{"edits":[{"find":"","replace":""}],"verses":[{"reference":"","startsWith":"","endsWith":"","canonical":"","confidence":"high","note":""}],' + (repairParagraphs ? '"joins":[{"endsWith":"","startsWith":""}],' : '') + '"misquotes":[{"said":"","verse":"","reference":""}],"nonsensical":[{"original":"","issue":""}],"summary":""}\n' +
-      'Use empty arrays when there is nothing to report. No text outside the JSON.\n\n' +
+      'Q | said | verse | reference — a quotation that matches neither the NIV nor the ESV: the speaker’s words, copied; how the verse reads; its reference.\n' +
+      'N | sentence | issue — a sentence that still makes no sense after your edits, and what seems wrong.\n' +
+      'END — always the last line, by itself: it marks the answer complete.\n\n' +
       (written ? 'WRITTEN SCRIPT (reference only — never copy its wording into the transcript):\n"""\n' + written + '\n"""\n\n' : '') +
+      (later ? 'This is the LATER PART of a longer transcript; the part before it is already done. The rules are unchanged.\n' : '') +
       'TRANSCRIPT:\n"""\n' + text + '\n"""';
   }

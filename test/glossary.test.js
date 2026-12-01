@@ -42,7 +42,8 @@ async function openWith(docs, S, bookMore) {
 const term = (key, t, more) => ['glossary/' + key, Object.assign({ term: t, status: 'approved', heard: [], notHeard: [], books: [], seen: 1, at: now }, more || {})];
 const withTerms = (S, list) => { list.forEach(([p, d]) => S.store.set(p, d)); return S; };
 // A stand-in for Claude: answers the edit call with whatever the test hands it, and keeps the prompt it was sent.
-const editor = (answer) => { const sent = []; return { sent, json: (prompt) => { sent.push(prompt); return Promise.resolve(JSON.parse(JSON.stringify(answer))); } }; };
+// A stand-in for the edit pass. It answers in JSON, the shape the editor used before rows, which the page still reads.
+const editor = (answer) => { const sent = []; const ask = (prompt) => { sent.push(prompt); return Promise.resolve({ text: JSON.stringify(answer), truncated: false, modelTierApplied: 'quick' }); }; ask.sent = sent; return ask; };
 const blank = { edits: [], verses: [], joins: [], misquotes: [], nonsensical: [], summary: '' };
 
 /* ---- What is written down ---- */

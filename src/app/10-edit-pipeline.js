@@ -1,14 +1,55 @@
-/* 10-edit-pipeline.js — Running the edit pass: cue stripping, capitals, joins, concurrency. */
-  function sampleErrorMessage(err) {
-    var code = err && err.code;
-    if (code === 'not_granted') return 'permission to use Claude was declined';
-    if (code === 'rate_limited') return 'too many requests right now — try again shortly';
-    if (code === 'prompt_too_large') return 'this transcript is too long for one pass — try splitting it into two guides';
-    if (code === 'invalid_json') return 'the response could not be read — try again';
-    if (code === 'sampling_disabled' || code === 'not_declared' || code === 'capability_disabled' || code === 'capability_removed') return 'editing isn’t available in this view';
-    if (code === 'refused' || code === 'empty_completion') return 'Claude could not produce a result for this one — try again';
-    return (err && err.message) || 'something went wrong';
-  }
+/* 10-edit-pipeline.js — One guide's edit: local fixes, the wording guard, reading the answer, and the one call. The queue is in 21-edit-run.js. */
+  /* ------------------------------------------------------------------
+     What went wrong, in plain words — SOURCE-OF-TRUTH 4.13.
+
+     Every way an edit call can end without a finished answer has its own
+     sentence here, written for the reader of the page. Each one completes
+     "Couldn’t edit this one: …". The platform's own message is for whoever
+     looks after the page: it goes to the console and into the guide's
+     attempt record, and is never shown on a card.
+     ------------------------------------------------------------------ */
+
+  var NO_VIEW = 'editing is not available in this view of the page';
+  var PAGE_FAULT = '. That is a fault in the Scriptorium, not in your transcript';
+  var EDIT_FAIL = {
+    // The answer itself
+    truncated: 'the answer was cut short before it reached the end of the transcript',
+    no_end: 'the answer stopped before it reached the end of the transcript',
+    unreadable: 'the answer came back in a form the page could not read',
+    damaged: 'the answer came back damaged, and too little of it could be relied on',
+    invalid_json: 'the answer came back in a form the page could not read',
+    // The call
+    upstream_error: 'the connection to Claude dropped, or Claude had a problem, before the answer was finished',
+    rate_limited: 'Claude is not taking more requests from you right now — too many at once, or a usage limit was reached',
+    session_expired: 'you have been signed out of Claude',
+    not_granted: 'permission to use Claude was not given for this visit',
+    sampling_disabled: 'Claude is not available for this account or organization',
+    not_declared: NO_VIEW, capability_disabled: NO_VIEW, capability_removed: NO_VIEW,
+    refused: 'Claude declined to work on this transcript as it stands, and asking again unchanged will get the same answer',
+    empty_completion: 'Claude returned nothing for this guide — if that happens again, try splitting it into two guides',
+    prompt_too_large: 'this transcript and its written script are too long to send together — try splitting the guide in two',
+    too_long: 'this transcript is too long for one pass — try splitting it into two guides',
+    // The page
+    invalid_request: 'the page sent Claude a request it would not accept' + PAGE_FAULT,
+    transform_error: 'the page could not prepare its request to Claude' + PAGE_FAULT,
+    queue_overflow: 'the page asked Claude for too much at once' + PAGE_FAULT,
+    page_problem: 'the page hit a problem of its own while working on this guide. Claude did not fail, and nothing in the guide was changed. Tell whoever looks after the Scriptorium',
+    cancelled: 'it was stopped before it finished'
+  };
+  // A code the page has never heard of is treated as a dropped connection, as the platform asks.
+  function editFailSentence(code) { return EDIT_FAIL.hasOwnProperty(code) ? EDIT_FAIL[code] : EDIT_FAIL.upstream_error; }
+
+  // The codes that would fail every guide still waiting. One of these ends the pass: no more guides are taken,
+  // the ones not yet started stay as they were, and one message says why and what to do (4.13).
+  var NO_VIEW_ADVICE = 'Editing is not available in this view of the page. Open the Scriptorium from your Claude gallery, in an up-to-date Claude app, and try again.';
+  var EDIT_HALTS = {
+    not_granted: 'Editing needs your permission to use Claude, and it was not given. Reload the page and choose to allow it when you are asked.',
+    sampling_disabled: 'Claude is not available for this account or organization, so nothing can be edited from here. Whoever manages your Claude account can say why.',
+    not_declared: NO_VIEW_ADVICE, capability_disabled: NO_VIEW_ADVICE, capability_removed: NO_VIEW_ADVICE,
+    session_expired: 'You have been signed out of Claude. Sign in again, reload this page, then click Edit to carry on.',
+    rate_limited: 'Claude is not taking more requests from you right now: too many at once, or a usage limit was reached. Close any other open copy of the Scriptorium, wait a while, then click Edit to carry on.',
+    queue_overflow: 'The page asked Claude for too much at once. Reload the page and try again. If it happens again, tell whoever looks after the Scriptorium.'
+  };
 
   /* ------------------------------------------------------------------
      Local mechanics — everything with a deterministic answer is done here,
@@ -304,7 +345,7 @@
   function cleanVerses(list) {
     return Array.isArray(list) ? list.map(function (v) {
       v = v || {};
-      return { reference: str(v.reference), startsWith: str(v.startsWith).replace(/^["\u201C]+/, ''), endsWith: str(v.endsWith).replace(/["\u201D]+$/, ''),
+      return { reference: str(v.reference), startsWith: str(v.startsWith).replace(/^["“]+/, ''), endsWith: str(v.endsWith).replace(/["”]+$/, ''),
                canonical: str(v.canonical), confidence: str(v.confidence).toLowerCase() === 'low' ? 'low' : 'high', note: str(v.note) };
     }).filter(function (v) { return v.startsWith; }) : [];
   }
@@ -335,127 +376,459 @@
     return text;
   }
 
-  // One route: ask for the edit list, apply it here. Edits that cannot be placed are kept and
-  // shown for a hand check — never silently dropped, and never traded for a full rewrite
-  // (which costs a whole script's worth of output and shows no edit table).
-  // `written` is the guide's written script, when it has one: { id, title, text }. It travels in this same one call (4.6).
-  function runEditOnSection(s, sample, signal, isRetry, written) {
-    if (s.raw.length > 55000) {
-      s.status = 'error'; s.error = 'this transcript is too long for one pass — try splitting it into two guides';
-      return Promise.resolve();
+  /* ------------------------------------------------------------------
+     Reading the answer — SOURCE-OF-TRUTH 4.13 and section 5.
+
+     The answer is plain rows, one to a line (09-prompts.js says which).
+     It is read for everything in it that is whole. A row the page cannot
+     read is set aside and counted, never applied and never guessed at.
+     If the last line stops in the middle of a row, that line is not used.
+     Only a line saying END means the answer reached the end of the
+     transcript.
+
+     One row, kept small and flat so it can be saved with a guide whose
+     answer stopped part-way:
+
+       E, M, F   a = find, b = replace, c = note, s = 1 when the written script supports it
+       V         a = the reference as spoken, b = first words, c = last words, d = canonical,
+                 e = the doubt, low = 1 when the reference is not sure
+       J         a = the last words before the break, b = the first words after it
+       Q         a = what the speaker said, b = how the verse reads, c = its reference
+       N         a = the sentence, b = what seems wrong
+
+     What comes out is the same lists the rest of the pass has always
+     worked from, so every change still goes through guardEdits and
+     applyEdits (4.1, 4.2).
+     ------------------------------------------------------------------ */
+
+  var UNREADABLE_MAX = 12, UNREADABLE_CHARS = 200;
+  var JSON_LISTS = ['edits', 'verses', 'joins', 'misquotes', 'nonsensical'];
+  var JSON_START_RE = /\{\s*"(?:edits|verses|joins|misquotes|nonsensical|summary)"\s*:/;
+  var ROW_START_RE = /^[ \t]*(?:(?:[-*•–]+|\d+[.)])[ \t]+)?\|?[ \t]*[EMFVJQNemfvjqn][ \t]*\|/m;
+  function clipRow(text) { text = String(text).replace(/\s+/g, ' ').trim(); return text.length > UNREADABLE_CHARS ? text.slice(0, UNREADABLE_CHARS - 1) + '…' : text; }
+
+  // One line of the answer as a row, or null when it is not one the page can read.
+  function readRow(line) {
+    var f = line.split('|').map(function (x) { return x.trim(); });
+    if (f[0] === '' && f.length > 2) f.shift();                         // written as a table row: "| E | find | replace |"
+    var k = f[0].toUpperCase(), n = f.length - 1, row;
+    if (k.length !== 1 || 'EMFVJQN'.indexOf(k) === -1) return null;
+    // A bar left at the end of the line adds an empty field. It is dropped — but never the fields a row must have,
+    // so "E | BEARINGS |" still has its empty replacement.
+    function atLeast(min) { while (n > min && f[n] === '') n -= 1; }
+    if (k === 'E' || k === 'M' || k === 'F') {
+      atLeast(2);
+      var script = n > 2 && /^script$/i.test(f[n]);
+      if (script) n -= 1;
+      if (n < 2 || n > 3 || !f[1]) return null;
+      row = { k: k, a: f[1], b: f[2], c: n === 3 ? f[3] : '' };
+      if (script) row.s = 1;
+      return row;
     }
+    if (k === 'V') {
+      atLeast(4);
+      // With no spoken reference, the empty first field is sometimes left out altogether.
+      if (n === 3 && /\d/.test(f[3]) && !/\d/.test(f[2])) { f.splice(1, 0, ''); n = 4; }
+      if (n < 4 || n > 5 || !f[2] || !f[3]) return null;
+      row = { k: 'V', a: f[1], b: f[2], c: f[3], d: f[4], e: n === 5 ? f[5] : '' };
+      if (row.e) row.low = 1;
+      return row;
+    }
+    if (k === 'J') { atLeast(2); return (n === 2 && f[1] && f[2]) ? { k: 'J', a: f[1], b: f[2] } : null; }
+    if (k === 'Q') { atLeast(2); return (n >= 2 && n <= 3 && f[1]) ? { k: 'Q', a: f[1], b: f[2], c: n === 3 ? f[3] : '' } : null; }
+    atLeast(1);
+    return (n >= 1 && n <= 2 && f[1]) ? { k: 'N', a: f[1], b: n === 2 ? f[2] : '' } : null;
+  }
+
+  function readRowAnswer(text, got) {
+    var lines = text.split('\n'), last = '';
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      last = '';
+      if (!line || /^(?:```|~~~)/.test(line) || /^[|:\- \t]+$/.test(line)) continue;       // a blank line, a code fence, a table rule
+      line = line.replace(/^(?:[-*•–]+|\d+[.)])[ \t]+/, '');                               // a bullet or a number in front
+      if (/^[^A-Za-z0-9]*END[^A-Za-z0-9]*$/i.test(line)) { got.complete = true; return; }
+      var row = readRow(line);
+      if (row) { got.rows.push(row); last = 'row'; }
+      else { got.unreadable.push(clipRow(line)); got.unreadableAt.push(got.rows.length); last = 'not'; }
+    }
+    // END never came, and the text does not finish on a line break: its last line may have stopped in the middle of a
+    // row. Half a row can look like a whole one ("E | the dog and | the dog, a"), so that line is never used.
+    if (last === 'row') got.rows.pop();
+    else if (last === 'not') { got.unreadable.pop(); got.unreadableAt.pop(); }
+  }
+
+  // The answer in the shape it had before rows, for when the editor ignores the format and sends JSON anyway.
+  function rowFromJson(list, item) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+    function text(v) { return v == null ? '' : String(v); }
+    var row;
+    if (list === 'edits') {
+      if (!text(item.find)) return null;
+      row = { k: item.kind === 'misheard' ? 'M' : item.kind === 'verse-fix' ? 'F' : 'E', a: text(item.find), b: text(item.replace), c: text(item.note) };
+      if (item.source === 'script') row.s = 1;
+      return row;
+    }
+    if (list === 'verses') {
+      if (!str(item.startsWith)) return null;
+      row = { k: 'V', a: str(item.reference), b: str(item.startsWith), c: str(item.endsWith), d: str(item.canonical), e: str(item.note) };
+      if (str(item.confidence).toLowerCase() === 'low') row.low = 1;
+      return row;
+    }
+    if (list === 'joins') return (str(item.endsWith) && str(item.startsWith)) ? { k: 'J', a: str(item.endsWith), b: str(item.startsWith) } : null;
+    if (list === 'misquotes') return str(item.said) ? { k: 'Q', a: str(item.said), b: str(item.verse), c: str(item.reference) } : null;
+    return (str(item.original) || str(item.issue)) ? { k: 'N', a: str(item.original), b: str(item.issue) } : null;
+  }
+  function takeJsonItem(list, item, got, raw) {
+    var row = rowFromJson(list, item);
+    if (row) got.rows.push(row);
+    else { got.unreadable.push(clipRow(raw != null ? raw : JSON.stringify(item))); got.unreadableAt.push(got.rows.length); }
+  }
+  // Where the object opening at `open` closes, counting braces and stepping over anything inside a string. -1 if it does not.
+  function jsonObjectEnd(text, open, stop) {
+    var depth = 0, inString = false;
+    for (var i = open; i < stop; i++) {
+      var ch = text.charAt(i);
+      if (inString) { if (ch === '\\') i += 1; else if (ch === '"') inString = false; continue; }
+      if (ch === '"') inString = true;
+      else if (ch === '{') depth += 1;
+      else if (ch === '}') { depth -= 1; if (!depth) return i; }
+    }
+    return -1;
+  }
+  function readJsonAnswer(text, got) {
+    var data = null;
+    got.format = 'json';
+    try { data = JSON.parse(text.slice(0, text.lastIndexOf('}') + 1)); } catch (err) { data = null; }
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+      JSON_LISTS.forEach(function (list) { (Array.isArray(data[list]) ? data[list] : []).forEach(function (item) { takeJsonItem(list, item, got); }); });
+      got.complete = true;
+      return;
+    }
+    // It does not parse as one piece: one quotation mark left unescaped, or the end missing. Each list is gone
+    // through object by object, and every object that is whole is kept. What is read this way is never taken for
+    // a finished answer: there is no telling what was in the part that could not be read.
+    got.format = 'json-salvaged';
+    var starts = [];
+    JSON_LISTS.forEach(function (list) {
+      var m = new RegExp('"' + list + '"\\s*:\\s*\\[').exec(text);
+      if (m) starts.push({ list: list, at: m.index, from: m.index + m[0].length });
+    });
+    starts.sort(function (a, b) { return a.at - b.at; });
+    starts.forEach(function (st, n) {
+      var stop = n + 1 < starts.length ? starts[n + 1].at : text.length, pos = st.from;
+      while (pos < stop) {
+        var open = text.indexOf('{', pos);
+        if (open === -1 || open >= stop) break;
+        var close = jsonObjectEnd(text, open, stop), item = null;
+        if (close !== -1) { try { item = JSON.parse(text.slice(open, close + 1)); } catch (err) { item = null; } }
+        if (item && typeof item === 'object') { takeJsonItem(st.list, item, got); pos = close + 1; continue; }
+        // A damaged object. The next one starts after its closing brace and a comma; with none, this was the last.
+        var rest = text.slice(open + 1, stop), next = rest.search(/\}\s*,\s*\{/);
+        if (next === -1) {
+          if (rest.indexOf('}') !== -1) takeJsonItem(st.list, null, got, text.slice(open, open + 1 + rest.lastIndexOf('}') + 1));
+          break;
+        }
+        takeJsonItem(st.list, null, got, text.slice(open, open + next + 2));
+        pos = open + next + 2;
+      }
+    });
+  }
+
+  function answerFromRows(rows) {
+    var out = { edits: [], verses: [], joins: [], misquotes: [], nonsensical: [] };
+    function text(v) { return v == null ? '' : String(v); }
+    (rows || []).forEach(function (r) {
+      if (!r || typeof r !== 'object') return;
+      if (r.k === 'E' || r.k === 'M' || r.k === 'F') {
+        var e = { find: text(r.a), replace: text(r.b) };
+        if (r.k === 'M') e.kind = 'misheard'; else if (r.k === 'F') e.kind = 'verse-fix';
+        if (r.c) e.note = text(r.c);
+        if (r.s) e.source = 'script';
+        out.edits.push(e);
+      }
+      else if (r.k === 'V') out.verses.push({ reference: text(r.a), startsWith: text(r.b), endsWith: text(r.c), canonical: text(r.d), confidence: r.low ? 'low' : 'high', note: text(r.e) });
+      else if (r.k === 'J') out.joins.push({ endsWith: text(r.a), startsWith: text(r.b) });
+      else if (r.k === 'Q') out.misquotes.push({ said: text(r.a), verse: text(r.b), reference: text(r.c) });
+      else if (r.k === 'N') out.nonsensical.push({ original: text(r.a), issue: text(r.b) });
+    });
+    return out;
+  }
+
+  // Reads an answer. Returns the lists the pass works from — edits, verses, joins, misquotes, nonsensical — and with them:
+  //   rows          every row that could be read, in the order it came
+  //   complete      true only when the answer said it had reached the end
+  //   unreadable    the lines that could not be read, shortened, for the card to show
+  //   unreadableAt  for each of those, how many rows had been read before it
+  //   format        'rows', or 'json' / 'json-salvaged' when the editor sent the old shape
+  function parseAnswer(text) {
+    text = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+    var got = { rows: [], unreadable: [], unreadableAt: [], complete: false, format: 'rows' };
+    var json = text.search(JSON_START_RE);
+    if (json !== -1 && !ROW_START_RE.test(text.slice(0, json))) readJsonAnswer(text.slice(json), got);
+    else readRowAnswer(text, got);
+    var lists = answerFromRows(got.rows);
+    got.edits = lists.edits; got.verses = lists.verses; got.joins = lists.joins; got.misquotes = lists.misquotes; got.nonsensical = lists.nonsensical;
+    return got;
+  }
+
+  /* ------------------------------------------------------------------
+     An answer that stopped part-way — SOURCE-OF-TRUTH 4.5, 4.6, 4.13.
+
+     What arrived is kept, and the next call a person asks for sends only
+     the part of the transcript not yet covered. Rows come in the order of
+     the transcript, so the last rows say how far the answer got.
+
+     The page is careful here, because the danger is on one side only:
+     claiming more was covered than was would leave a stretch of the
+     transcript that nobody edited and nobody was told about. So the
+     answer is taken to have stopped in the EARLIER of the paragraphs its
+     last two placed rows sit in, that whole paragraph is asked for again,
+     and only rows before it are kept. Asking for a paragraph twice costs a
+     few seconds. Skipping one costs the reader's trust.
+     ------------------------------------------------------------------ */
+
+  var PARTIAL_MAX_CHARS = 60000;       // an unfinished answer larger than this is not kept: a guide's saved document has a size limit
+  function paragraphStart(text, pos) {
+    var at = pos < 2 ? -1 : text.lastIndexOf('\n\n', pos - 2);
+    return at === -1 ? 0 : at + 2;
+  }
+  // A short mark of a text: enough to tell whether it is still the text an unfinished answer was written against.
+  function textMark(text) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(36) + '.' + text.length;
+  }
+
+  function isEditRow(r) { return r.k === 'E' || r.k === 'M' || r.k === 'F'; }
+  // How far through `text` (the part of the prepared transcript that was sent) an answer's rows reach. Returns:
+  //   stop    the start of the paragraph to ask for again — 0 when nothing can safely be kept
+  //   keep    how many rows from the front are kept
+  //   loose   from which of those on the page could not place a row
+  //   late    rows after those that are kept all the same: edits that point back to text before `stop` and to
+  //           nothing after it. The editor does now and then go back for a fix it passed, and the call that
+  //           carries on is not shown that part of the transcript, so it could never send such a row again.
+  function answerReach(rows, text) {
+    var cursor = 0, found = [], none = { stop: 0, keep: 0, loose: 0, late: [] };
+    rows.forEach(function (r, i) {
+      var isEdit = isEditRow(r);
+      // An edit is looked for after the edit before it. A verse, a join or a note reads as the text does after the
+      // edits and may come just before or just after them, so it is looked for from the start of the same paragraph.
+      var from = isEdit ? cursor : paragraphStart(text, cursor);
+      var hit = locate(text.slice(from), r.k === 'V' ? r.b : r.a, 0, !isEdit);
+      if (!hit) return;
+      found.push({ i: i, pos: from + hit.start });
+      cursor = isEdit ? from + hit.end : Math.max(cursor, from + hit.start);
+    });
+    if (found.length < 2) return none;
+    var stop = paragraphStart(text, Math.min(found[found.length - 1].pos, found[found.length - 2].pos));
+    if (!stop) return none;
+    var keep = rows.length, loose = 0, late = [], before = text.slice(0, stop), after = text.slice(stop);
+    found.some(function (f) { if (f.pos >= stop) { keep = f.i; return true; } loose = f.i + 1; return false; });
+    rows.forEach(function (r, i) { if (i >= keep && isEditRow(r) && locate(before, r.a, 0, false) && !locate(after, r.a, 0, false)) late.push(i); });
+    return { stop: stop, keep: keep, loose: loose, late: late };
+  }
+
+  // What marks an unfinished answer as still usable: the same prepared text, the same choice about paragraph
+  // breaks, and the same written script. If any has changed, the next call starts from the top.
+  function partialKey(prepared, written) { return textMark(prepared) + (repairParagraphs ? '.j.' : '.n.') + (written ? String(written.id || '') : ''); }
+  // What the next call for a guide should send: from where in the prepared text, and which rows are already in hand.
+  function editPlan(s, prepared, written) {
+    var p = s.partial, key = partialKey(prepared, written);
+    if (p && p.key === key && Array.isArray(p.rows) && p.at > 0 && p.at < prepared.length && prepared.slice(p.at - 2, p.at) === '\n\n') {
+      return { key: key, at: p.at, rows: p.rows.slice(), unread: (p.unread || []).slice(), part: (Number(p.part) || 1) + 1 };
+    }
+    return { key: key, at: 0, rows: [], unread: [], part: 1 };
+  }
+  function percentDone(p) { return (p && p.of > 0) ? Math.max(1, Math.min(99, Math.round(100 * p.at / p.of))) : 0; }
+
+  /* ------------------------------------------------------------------
+     One guide, one call — SOURCE-OF-TRUTH 4.5, 4.6, 4.13.
+
+     The page asks once and never again by itself. What it does next
+     depends only on how the call ended:
+
+       a finished answer     the guide becomes an Edited Transcript
+       an unfinished one     what arrived is kept with the guide, which is
+                             not marked Edited; the next call carries on
+       stopped by the reader nothing new is kept; the guide is as it was
+       nothing usable        the card says why, in plain words
+
+     A guide that was already Edited or Final keeps that standing through
+     anything short of a finished answer. Every attempt is written down
+     with the guide, and stays there after a later success.
+     ------------------------------------------------------------------ */
+
+  var ATTEMPTS_MAX = 8;
+  function newAttempt() {
+    return { at: Date.now(), ms: 0, waitMs: 0, outcome: '', why: '', message: '', sent: 0, got: 0, rows: 0,
+             applied: 0, held: 0, unplaced: 0, unreadable: 0, kept: 0, reach: 0, part: 1, tier: '' };
+  }
+  // Ends one attempt: writes it down with the guide and, when it did not finish, leaves the guide as 4.5 says.
+  // `outcome` is 'ok', 'partial', 'cancelled', or the code of what failed; `why` is the code behind a 'partial'.
+  // `waitMs` is the time until the first words arrived — the whole time, when none did.
+  function closeAttempt(s, prior, att, outcome, why, err, firstText) {
+    att.ms = Math.max(0, Date.now() - att.at);
+    att.waitMs = firstText ? Math.max(0, firstText - att.at) : att.ms;
+    att.outcome = outcome; att.why = why || '';
+    att.message = (err && err.message != null) ? String(err.message).slice(0, 200) : '';
+    s.attempts = (s.attempts || []).concat([att]).slice(-ATTEMPTS_MAX);
+    // A redo that did not finish leaves a note on the card for this visit (4.5). The attempt itself is in the saved record.
+    if (outcome === 'ok') delete s.redoNote; else if (prior.status === 'edited') s.redoNote = why || outcome;
+    if (outcome === 'cancelled') { s.status = (!prior.status || prior.status === 'editing') ? 'draft' : prior.status; s.error = prior.error || null; }
+    else if (outcome !== 'ok') {
+      if (prior.status === 'edited') { s.status = 'edited'; s.error = null; }
+      else { s.status = 'error'; s.error = editFailSentence(why || outcome); }
+    }
+    var code = why || outcome;
+    return { outcome: outcome, code: code, halt: EDIT_HALTS.hasOwnProperty(code), ms: att.ms };
+  }
+
+  // The one-line summary on a card, counted from the result rather than written by the editor (section 5).
+  function editSummary(c) {
+    var bits = [];
+    function add(n, one, many) { if (n) bits.push(n + ' ' + (n === 1 ? one : many)); }
+    add(c.grammar, 'punctuation or grammar fix', 'punctuation and grammar fixes');
+    add(c.misheard, 'misheard word or name', 'misheard words or names');
+    add(c.verseFixes, 'mishearing fixed inside a verse', 'mishearings fixed inside a verse');
+    add(c.joins, 'paragraph break closed', 'paragraph breaks closed');
+    add(c.verses, 'verse found', 'verses found');
+    add(c.misquotes, 'quotation for the teacher', 'quotations for the teacher');
+    add(c.nonsense, 'sentence to double-check', 'sentences to double-check');
+    return bits.length ? bits.join(', ') + '.' : 'The edit pass found nothing to change.';
+  }
+
+  // Edits that cannot be placed are kept and shown for a hand check — never silently dropped, and never traded for a
+  // full rewrite (which costs a whole script's worth of output and shows no edit table).
+  // `written` is the guide's written script, when it has one: { id, title, text }. It travels in this same one call (4.6).
+  // `hooks` may carry onText(chars), called as the answer arrives, and live(), which says whether the result is still wanted.
+  // Resolves { outcome, code, halt, ms } and never rejects.
+  function runEditOnSection(s, sample, signal, hooks, written) {
+    hooks = (hooks && typeof hooks === 'object') ? hooks : {};
+    var prior = s.before || { status: s.status, error: s.error || null };
+    var att = newAttempt(), firstText = 0;
+    function end(outcome, why, err) { return closeAttempt(s, prior, att, outcome, why, err, firstText); }
+    if (s.raw.length > 55000) return Promise.resolve(end('too_long'));
+
     // The transcript as it stood when this pass began. Typing in it while the pass runs must leave the guide marked as changed since.
-    var rawAtStart = s.raw, local = [], writtenNote = '';
-    if (written && written.error) { writtenNote = written.error; written = null; }
-    if (written && !String(written.text || '').trim()) written = null;
-    var prepared = fixCapitals(fixNames(fixReferences(mechanics(rawAtStart, local), local), local), local, true);
-    // 4.12: the approved glossary terms that bear on this guide travel in the same one call (4.6).
-    var gloss = { names: [], hints: [] };
-    try { gloss = glossaryFor(s, prepared); } catch (err) { console.warn('Scriptorium: the glossary could not be used for this guide', err); }
-    return sample.json(buildEditsPrompt(s, prepared, written ? written.text : '', gloss), { modelTier: 'quick', cache: false, signal: signal }).then(function (data) {
-      data = data || {};
-      var proposed = (Array.isArray(data.edits) ? data.edits : []).filter(function (e) { return e && typeof e === 'object'; });
-      proposed.forEach(function (e) { if (!written || e.source !== 'script') delete e.source; });
-      var guard = guardEdits(proposed, prepared);                                          // 4.1: only what keeps the speaker's words
-      var result = applyEdits(prepared, guard.ok);
-      result.applied.forEach(function (e) { if (e.source === 'script') e.note = (e.note ? e.note + ' — ' : '') + 'supported by the written script'; });
-      var applied = local.concat(result.applied);
-      var text = endSentences(fixCapitals(applyJoins(result.text, data.joins, applied, prepared), applied), applied);
-      var summary = str(data.summary);
-      if (result.unapplied.length > 2) summary += (summary ? ' ' : '') + result.unapplied.length + ' suggested changes could not be placed and are listed below for a hand check — Redo this one if that seems like too many.';
-      if (guard.held.length) summary += (summary ? ' ' : '') + guard.held.length + ' suggested change' + plural(guard.held.length) + ' would have altered the speaker’s words and ' + (guard.held.length === 1 ? 'was' : 'were') + ' not applied — listed below.';
-      if (writtenNote) summary += (summary ? ' ' : '') + writtenNote;
-      s.corrected = text; s.summary = summary; s.changeCount = applied.length;
-      s.edits = applied; s.unapplied = result.unapplied;
-      s.misheard = applied.filter(function (e) { return e.kind === 'misheard'; }).map(function (e) { return { heard: e.find, likely: e.replace, note: e.note }; });
-      s.nonsensical = cleanNonsense(data.nonsensical); s.verses = cleanVerses(data.verses); s.method = 'edits';
-      s.suggested = guard.held; s.misquotes = cleanMisquotes(data.misquotes); delete s.handDraft;
-      s.writtenUsed = written ? { id: String(written.id || ''), title: String(written.title || '') } : null;
-      if (written) noteWrittenRefs(s, written.text);                                       // 4.10: the reference the teacher wrote down
+    var rawAtStart = s.raw, local = [], writtenNote = '', prepared, plan, prompt;
+    try {
+      if (written && written.error) { writtenNote = written.error; written = null; }
+      if (written && !String(written.text || '').trim()) written = null;
+      prepared = fixCapitals(fixNames(fixReferences(mechanics(rawAtStart, local), local), local), local, true);
+      // 4.12: the approved glossary terms that bear on this guide travel in the same one call (4.6).
+      var gloss = { names: [], hints: [] };
+      try { gloss = glossaryFor(s, prepared); } catch (err) { console.warn('Scriptorium: the glossary could not be used for this guide', err); }
+      plan = editPlan(s, prepared, written);
+      // An unfinished answer written against a transcript that has since changed is no use: this call starts from the top.
+      if (!plan.at && s.partial) s.partial = null;
+      prompt = buildEditsPrompt(s, prepared.slice(plan.at), written ? written.text : '', gloss, plan.at > 0);
+    } catch (err) {
+      console.error('Scriptorium: the page could not prepare a guide for the edit pass', err);
+      return Promise.resolve(end('page_problem', '', err));
+    }
+    att.sent = prompt.length; att.part = plan.part;
+
+    // The text form of the call, not the JSON one: the page gets the answer as it is written, whether it was cut
+    // short, and whatever had arrived when a call failed. No time limit is set here; the platform has its own.
+    var options = { modelTier: 'quick', cache: false, onText: function (update) {
+      var text = (update && typeof update.text === 'string') ? update.text : '';
+      if (!firstText && text) firstText = Date.now();
+      if (hooks.onText) { try { hooks.onText(text.length); } catch (err) {} }
+    } };
+    if (signal) options.signal = signal;
+    var call;
+    try { call = Promise.resolve(sample(prompt, options)); } catch (err) { call = Promise.reject(err); }
+
+    function settle(got) {
+      var err = got.err, code = err ? ((typeof err.code === 'string' && err.code) ? err.code : 'page_problem') : '';
+      att.got = got.text.length; att.tier = got.tier ? String(got.tier).slice(0, 20) : '';
+      // The platform's message is for whoever looks after the page. The answer's text is never logged.
+      if (code === 'cancelled') return end('cancelled');
+      if (err) console.warn('Scriptorium: an edit call did not finish — ' + code + ': ' + String(err.message == null ? '' : err.message));
+      if (code === 'page_problem') return end('page_problem', '', err);
+      // Whatever arrived is read, whichever way the call ended — except a refusal, whose partial answer is withdrawn.
+      var parsed = parseAnswer(code === 'refused' ? '' : got.text);
+      att.rows = parsed.rows.length; att.unreadable = parsed.unreadable.length;
+
+      // An answer that says it is finished but holds nothing the page could read has not edited anything: it is a
+      // failure, and is shown as one, not passed off as a guide with nothing to change.
+      if (err || got.truncated || !parsed.complete || (!parsed.rows.length && parsed.unreadable.length)) {
+        var why = err ? code : got.truncated ? 'truncated' : parsed.format === 'json-salvaged' ? 'damaged' : parsed.rows.length ? 'no_end' : 'unreadable';
+        if (!parsed.rows.length) return end(why, '', err);
+        // Rows read out of JSON come list by list, not in the order of the transcript, so they cannot say how far
+        // the answer got. Nothing from such an answer is kept.
+        var sentText = prepared.slice(plan.at);
+        var reach = parsed.format === 'rows' ? answerReach(parsed.rows, sentText) : { stop: 0, keep: 0, loose: 0, late: [] };
+        var keptRows = parsed.rows.filter(function (r, i) { if (i >= reach.loose && i < reach.keep) r.u = 1; return i < reach.keep || reach.late.indexOf(i) !== -1; });
+        var rows = plan.rows.concat(keptRows);
+        if (!reach.stop || JSON.stringify(rows).length > PARTIAL_MAX_CHARS) return end(why, '', err);
+        var unread = plan.unread.concat(parsed.unreadable.filter(function (t, i) { return parsed.unreadableAt[i] <= reach.keep; })).slice(0, UNREADABLE_MAX);
+        s.partial = { key: plan.key, at: plan.at + reach.stop, of: prepared.length, part: plan.part, rows: rows, unread: unread };
+        att.kept = keptRows.length; att.reach = percentDone(s.partial);
+        return end('partial', why, err);
+      }
+
+      // A finished answer. The rows kept from an earlier, unfinished answer go on the part of the transcript they
+      // were written for, and this answer's rows on the rest. The break between the two is the start of a paragraph,
+      // and no edit crosses one. A kept row the page could not place may belong to the paragraph that was asked for
+      // again: where this answer gives the same row, the kept one is dropped.
+      var keptAll = plan.rows.filter(function (r) {
+        return !r.u || !parsed.rows.some(function (f) { return f.k === r.k && f.a === r.a && f.b === r.b && (f.c || '') === (r.c || ''); });
+      });
+      var before = answerFromRows(keptAll), after = answerFromRows(parsed.rows);
+      before.edits.concat(after.edits).forEach(function (e) { if (!written || e.source !== 'script') delete e.source; });
+      var g1 = guardEdits(before.edits, prepared), g2 = guardEdits(after.edits, prepared);                // 4.1: only what keeps the speaker's words
+      var r1 = applyEdits(prepared.slice(0, plan.at), g1.ok), r2 = applyEdits(prepared.slice(plan.at), g2.ok);
+      var changed = r1.applied.concat(r2.applied), unplaced = r1.unapplied.concat(r2.unapplied), held = g1.held.concat(g2.held);
+      changed.forEach(function (e) { if (e.source === 'script') e.note = (e.note ? e.note + ' — ' : '') + 'supported by the written script'; });
+      var applied = local.concat(changed);
+      var text = endSentences(fixCapitals(applyJoins(r1.text + r2.text, before.joins.concat(after.joins), applied, prepared), applied), applied);
+      var verses = cleanVerses(before.verses.concat(after.verses));
+      var nonsense = cleanNonsense(before.nonsensical.concat(after.nonsensical)), misquotes = cleanMisquotes(before.misquotes.concat(after.misquotes));
+      var unreadable = plan.unread.concat(parsed.unreadable);
+      var summary = editSummary({
+        grammar: changed.filter(function (e) { return e.kind !== 'misheard' && e.kind !== 'verse-fix'; }).length,
+        misheard: changed.filter(function (e) { return e.kind === 'misheard'; }).length,
+        verseFixes: changed.filter(function (e) { return e.kind === 'verse-fix'; }).length,
+        joins: applied.filter(function (e) { return e.kind === 'paragraph'; }).length,
+        verses: verses.length, misquotes: misquotes.length, nonsense: nonsense.length
+      });
+      if (unplaced.length > 2) summary += ' ' + unplaced.length + ' suggested changes could not be placed and are listed below for a hand check — Redo this one if that seems like too many.';
+      if (held.length) summary += ' ' + held.length + ' suggested change' + plural(held.length) + ' would have altered the speaker’s words and ' + (held.length === 1 ? 'was' : 'were') + ' not applied — listed below.';
+      if (unreadable.length) summary += ' ' + unreadable.length + ' line' + plural(unreadable.length) + ' of the answer could not be read and ' + (unreadable.length === 1 ? 'was' : 'were') + ' not applied — listed below.';
+      if (writtenNote) summary += ' ' + writtenNote;
+      // 4.4: a guide put together from more than one answer says so. The editor sometimes goes back for a fix it had
+      // passed; an answer that stopped may not have got to one, and the call that carried on never saw that part.
+      if (plan.part > 1) summary += ' The answer came in ' + plan.part + ' parts, because an earlier call stopped part-way.';
+      if (written) { var probe = Object.create(s); probe.verses = verses; noteWrittenRefs(probe, written.text); }   // 4.10: the reference the teacher wrote down
+      att.applied = changed.length; att.held = held.length; att.unplaced = unplaced.length; att.unreadable = unreadable.length;
+
+      // Everything is worked out. Only now is the guide touched, so a fault anywhere above leaves it exactly as it was (4.5).
       clearApproval(s);                                                                    // new text is an Edited Transcript until a person approves it
+      s.corrected = text; s.summary = summary; s.changeCount = applied.length;
+      s.edits = applied; s.unapplied = unplaced;
+      s.misheard = applied.filter(function (e) { return e.kind === 'misheard'; }).map(function (e) { return { heard: e.find, likely: e.replace, note: e.note }; });
+      s.nonsensical = nonsense; s.verses = verses; s.method = 'edits';
+      s.suggested = held; s.misquotes = misquotes; delete s.handDraft;
+      s.unread = unreadable.slice(0, UNREADABLE_MAX).map(function (t) { return { text: t }; });
+      s.writtenUsed = written ? { id: String(written.id || ''), title: String(written.title || '') } : null;
+      s.partial = null;
       s.editedFromRaw = rawAtStart; s.status = 'edited'; s.editedAt = Date.now(); s.error = null; touchBook();
-    }).catch(function (err) {
-      if (err && err.code === 'cancelled') { s.status = 'error'; s.error = '__stopped__'; return; }
-      // A garbled or empty answer is not cached, so one more ask is a genuine second attempt.
-      if (!isRetry && err && (err.code === 'invalid_json' || err.code === 'empty_completion')) return runEditOnSection(s, sample, signal, true, written || (writtenNote ? { error: writtenNote } : null));
-      s.status = 'error'; s.error = sampleErrorMessage(err);
+      return end('ok');
+    }
+
+    return call.then(function (res) {
+      return { text: (res && typeof res.text === 'string') ? res.text : '', truncated: !!(res && res.truncated), tier: res && res.modelTierApplied };
+    }, function (err) {
+      return { err: err || {}, text: (err && typeof err.text === 'string') ? err.text : '' };
+    }).then(function (got) {
+      if (hooks.live && !hooks.live()) return { outcome: 'dropped', code: 'dropped', halt: false, ms: 0 };
+      try { return settle(got); }
+      catch (err) {
+        // The answer arrived; the page failed to apply it. That is the page's fault, and the card says so.
+        console.error('Scriptorium: the page could not apply an answer', err);
+        return end('page_problem', '', err);
+      }
     });
   }
-
-  // Runs `concurrency` guides at once (1 or 2). Each finished guide is saved on its own
-  // before the worker picks up the next, so an interruption costs at most what was in flight.
-  function editAll(force) {
-    syncFieldsFromDom();
-    if (dbStatus === 'loading') { showFlash('Still loading your saved guides — give it a second and try again.'); return; }
-    useCap('sample').then(function (sample) {
-      if (!sample) { showFlash('This page needs permission to use Claude for editing. Open it in a Claude viewer that allows that, then try again.'); return; }
-      var toProcess = state.sections.filter(needsEdit);
-      var byHand = toProcess.filter(hasHandWork).length;
-      if (force !== true && byHand) {                          // 4.5: hand corrections are never silently replaced
-        openConfirm({
-          title: 'Edit ' + byHand + ' guide' + plural(byHand) + ' again?',
-          body: byHand + ' of the guides about to be edited ' + (byHand === 1 ? 'has' : 'have') + ' corrections made by hand. Their transcript has changed, so the edit pass will replace the Edited Transcript, and those corrections are lost.',
-          warn: '', confirmLabel: 'Edit and replace',
-          onConfirm: function () { confirmState = null; editAll(true); }
-        });
-        return;
-      }
-      if (!toProcess.length) {
-        showFlash(state.sections.some(function (s) { return s.raw.trim(); }) ? 'Every guide with a transcript is already up to date.' : 'Add a transcript to at least one guide first.');
-        return;
-      }
-      var queue = toProcess.slice(), stoppedFlag = false;
-      editControllers = [];
-      editState = { total: toProcess.length, done: 0 };
-      paint();
-
-      function worker() {
-        if (stoppedFlag) return Promise.resolve();
-        var item = queue.shift();
-        if (!item) return Promise.resolve();
-        // Already being edited — "Redo this one" was clicked while it waited its turn. One guide is one call (4.6).
-        if (item.status === 'editing') { editState.done += 1; paintStatus(); return worker(); }
-        var ctl = new AbortController();
-        editControllers.push(ctl);
-        item.status = 'editing'; item.error = null;
-        paintSection(item.id); paintStatus();
-        return freshGlossary().then(function () { return writtenFor(item); }).then(function (written) { return runEditOnSection(item, sample, ctl.signal, false, written); }).then(function () {
-          editControllers = editControllers.filter(function (c) { return c !== ctl; });
-          if (item.status === 'error' && item.error === '__stopped__') stoppedFlag = true;
-          editState.done += 1;
-          paintSection(item.id); paintStatus();
-          return saveSection(item.id).then(worker);
-        });
-      }
-
-      var workers = [];
-      for (var i = 0; i < concurrency; i++) workers.push(worker());
-      return Promise.all(workers).then(function () {
-        editState = null; editControllers = [];
-        state.lastEditAt = Date.now();
-        paint();
-        return saveMeta();
-      });
-    });
-  }
-
-  function stopEdit() { editControllers.forEach(function (c) { try { c.abort(); } catch (e) {} }); }
-
-  function redoSection(id) {
-    syncFieldsFromDom();
-    var s = findSection(id);
-    if (!s || !s.raw.trim() || s.status === 'editing') return;
-    useCap('sample').then(function (sample) {
-      if (!sample) { showFlash('This page needs permission to use Claude for editing.'); return; }
-      if (s.status === 'editing') return;
-      var ctl = new AbortController();
-      editControllers.push(ctl);
-      s.status = 'editing'; paintSection(id);
-      return freshGlossary().then(function () { return writtenFor(s); }).then(function (written) { return runEditOnSection(s, sample, ctl.signal, false, written); }).then(function () {
-        editControllers = editControllers.filter(function (c) { return c !== ctl; });
-        paint();
-        return saveSection(s.id).then(saveMeta);
-      });
-    });
-  }
-

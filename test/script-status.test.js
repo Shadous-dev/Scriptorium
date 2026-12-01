@@ -84,7 +84,7 @@ test('the badge follows what happens: an edit pass that uses the script, and a p
   const P = await bookWith({ g1: draft('Luke – Chapter 1', { raw: 'welcome back my friends' }) }, { w1: 'Luke 1 — Jones' });
   const s = P.ev('state').sections[0];
   assert.strictEqual(state(P, 0).kind, 'ready');
-  const sent = [], sample = { json: (prompt) => { sent.push(prompt); return Promise.resolve({ edits: [], verses: [], joins: [], misquotes: [], nonsensical: [], summary: '' }); } };
+  const sent = [], sample = (prompt) => { sent.push(prompt); return Promise.resolve({ text: 'END', truncated: false, modelTierApplied: 'quick' }); };
   await P.ev('runEditOnSection')(s, sample, null, false, await P.ev('writtenFor')(s));
   assert.ok(/WRITTEN SCRIPT/.test(sent[0]) && /The teacher wrote this for Luke 1 — Jones\./.test(sent[0]), 'the written script really went with the edit call');
   assert.deepStrictEqual([state(P, 0).kind, state(P, 0).title], ['used', 'Luke 1 — Jones']);
