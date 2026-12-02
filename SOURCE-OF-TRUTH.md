@@ -204,6 +204,13 @@ matched to its written script by title and wording; the page shows the match,
 and a person can change or remove it. A change the written script supported
 says so in its row (4.4).
 
+The edit pass uses the written script assigned to the guide at the moment the
+pass starts. A match the page made counts as assigned. A script a person
+picked before the pass is the assignment, the same as if it had been matched
+first; "none" means the pass runs without one. Only an edited guide can show
+that its edit did not use the script assigned now, and it then says which
+script the edit used, or that it used none.
+
 Whether a transcript was compared with a written script, and with which one,
 is never left to be assumed. Every guide's card says so at a glance, open or
 folded: the written script the edit pass used, one that is matched but that
@@ -290,11 +297,9 @@ stopped.
 A call that returns nothing has run out of its time while the editor was
 still thinking, before it wrote a word. So every call asks for the least
 thinking the platform allows, and the instructions tell the editor to write
-as it goes. When a guide's last call returned nothing, or was cut short with
-nothing kept, the next call a person asks for is a lighter one: it goes
-without the written script (4.9). The card says so before the call, and the
-summary of the Edited Transcript says so after it. Redoing that guide later
-sends the written script again.
+as it goes. A try after a failed call sends the same request as the first:
+the written script assigned to the guide (4.9) always goes with it. The page
+never leaves it out on its own.
 
 Each attempt is recorded with the guide: when, how long it took, how much
 came back, and how it ended. The record stays after a later success, so a
