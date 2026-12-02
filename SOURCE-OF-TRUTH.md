@@ -287,6 +287,15 @@ the answer stopped before the end of the transcript, the guide is not marked
 Edited: what arrived is kept, and asking again continues from where it
 stopped.
 
+A call that returns nothing has run out of its time while the editor was
+still thinking, before it wrote a word. So every call asks for the least
+thinking the platform allows, and the instructions tell the editor to write
+as it goes. When a guide's last call returned nothing, or was cut short with
+nothing kept, the next call a person asks for is a lighter one: it goes
+without the written script (4.9). The card says so before the call, and the
+summary of the Edited Transcript says so after it. Redoing that guide later
+sends the written script again.
+
 Each attempt is recorded with the guide: when, how long it took, how much
 came back, and how it ended. The record stays after a later success, so a
 slow or failing pass can be explained afterwards instead of guessed at. The
