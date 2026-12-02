@@ -2,7 +2,7 @@
 
 ## 1.8.3 — the written script always goes with the edit (2026-12-02)
 
-Not published yet.
+Published 2026-12-02.
 
 What changed
 - **The lighter retry is gone.** In 1.8.1 and 1.8.2, after a call came back empty, the next try for that guide left the written script out. The edit now runs on the balanced model and answers in seconds, so there is no reason to leave it out. Every try sends the written script assigned to the guide.
