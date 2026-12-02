@@ -2,7 +2,7 @@
 
 ## 1.8.2 — the edit moves to the balanced model (2026-12-02)
 
-Not published yet.
+Published 2026-12-02.
 
 What 1.8.1 showed on the live page
 - **Asking for less thinking made no difference on the quick model.** The wait before the first words stayed at 95 to 128 seconds, and three of four guides failed again.
