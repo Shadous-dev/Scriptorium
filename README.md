@@ -12,7 +12,7 @@ Claude artifact: one web page, opened inside Claude.
 > [One source of truth](#one-source-of-truth).
 
 **Live tool:** [The Scriptorium](https://claude.ai/artifact/FraE4AkPkEJNUrsuoABCRp),
-version 1.8.0, published 2026-12-01. It opens for members of the Through the Word organization on
+version 1.8.1, published 2026-12-02. It opens for members of the Through the Word organization on
 Claude. This is the one published copy; see [Publishing](#publishing).
 
 ---
@@ -480,6 +480,7 @@ was published from. `git show v1.0.0:dist/index.html` gets you back to it.
 
 | Tag | What it is |
 |---|---|
+| `v1.8.1` | Every edit call asks Claude for the least thinking, so fewer calls run out of time and come back empty. After a call that returned nothing, the next try goes without the written script, and says so. |
 | `v1.8.0` | Pulled guides keep their Descript names. The edit pass asks Claude once per guide, keeps what arrived when a call fails, says why, and runs one queue with a Stop that works. A leaner answer, so each guide takes less time. Published 2026-12-01. |
 | `v1.7.0` | Everything for a book into one Google Drive folder: the Google Doc, caption files, PDF and web page, the kinds ticked by the reader. Published 2026-11-25. |
 | `v1.6.1` | The Glossary's waiting list in two parts: misheard words to approve, and names from written scripts folded away. Published 2026-11-25. |

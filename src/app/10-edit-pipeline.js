@@ -26,7 +26,7 @@
     sampling_disabled: 'Claude is not available for this account or organization',
     not_declared: NO_VIEW, capability_disabled: NO_VIEW, capability_removed: NO_VIEW,
     refused: 'Claude declined to work on this transcript as it stands, and asking again unchanged will get the same answer',
-    empty_completion: 'Claude returned nothing for this guide — if that happens again, try splitting it into two guides',
+    empty_completion: 'Claude returned nothing for this guide: it ran out of time while still thinking, before it wrote a word',
     prompt_too_large: 'this transcript and its written script are too long to send together — try splitting the guide in two',
     too_long: 'this transcript is too long for one pass — try splitting it into two guides',
     // The page
@@ -660,6 +660,13 @@
      ------------------------------------------------------------------ */
 
   var ATTEMPTS_MAX = 8;
+  // 4.13: after a call that came back with nothing to keep, the next call for that guide goes without its written
+  // script. That is the largest thing the page can take out of a request, and the comparison is the heaviest thinking.
+  var LIGHTER_AFTER = { empty_completion: 1, truncated: 1, no_end: 1 };
+  function lighterNext(s) {
+    var list = s.attempts || [], last = list[list.length - 1];
+    return !s.partial && !!last && LIGHTER_AFTER.hasOwnProperty(last.outcome);
+  }
   function newAttempt() {
     return { at: Date.now(), ms: 0, waitMs: 0, outcome: '', why: '', message: '', sent: 0, got: 0, rows: 0,
              applied: 0, held: 0, unplaced: 0, unreadable: 0, kept: 0, reach: 0, part: 1, tier: '' };
@@ -715,6 +722,10 @@
     try {
       if (written && written.error) { writtenNote = written.error; written = null; }
       if (written && !String(written.text || '').trim()) written = null;
+      if (written && lighterNext(s)) {
+        writtenNote = 'This guide was edited without its written script' + (written.title ? ' “' + String(written.title) + '”' : '') + ', because the fuller request got no answer from Claude. Redo this one to try again with it.';
+        written = null; att.lite = 1;
+      }
       prepared = fixCapitals(fixNames(fixReferences(mechanics(rawAtStart, local), local), local), local, true);
       // 4.12: the approved glossary terms that bear on this guide travel in the same one call (4.6).
       var gloss = { names: [], hints: [] };
@@ -731,7 +742,9 @@
 
     // The text form of the call, not the JSON one: the page gets the answer as it is written, whether it was cut
     // short, and whatever had arrived when a call failed. No time limit is set here; the platform has its own.
-    var options = { modelTier: 'quick', cache: false, onText: function (update) {
+    // `effort: 'low'` asks for the least thinking: a call that is still thinking when the platform's time runs out
+    // comes back with nothing (4.13). Where the platform does not take the option it is ignored.
+    var options = { modelTier: 'quick', effort: 'low', cache: false, onText: function (update) {
       var text = (update && typeof update.text === 'string') ? update.text : '';
       if (!firstText && text) firstText = Date.now();
       if (hooks.onText) { try { hooks.onText(text.length); } catch (err) {} }

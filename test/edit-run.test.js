@@ -188,7 +188,8 @@ test('the call is the text form, on the quick tier, uncached, with the answer st
   try { P.ev('editAll')(); await settle(); } finally { global.setTimeout = realTimeout; }
   assert.strictEqual(sample.calls.length, 1);
   const o = sample.calls[0].options;
-  assert.deepStrictEqual(Object.keys(o).sort(), ['cache', 'modelTier', 'onText', 'signal']);
+  assert.deepStrictEqual(Object.keys(o).sort(), ['cache', 'effort', 'modelTier', 'onText', 'signal']);
+  assert.strictEqual(o.effort, 'low', 'the least thinking: a call still thinking when its time runs out returns nothing');
   assert.strictEqual(o.modelTier, 'quick');
   assert.strictEqual(o.cache, false);
   assert.strictEqual(typeof o.onText, 'function');
@@ -373,6 +374,29 @@ test('a refusal keeps nothing, even when some text had arrived first', async () 
 });
 
 /* ---- The attempt record ---- */
+
+test('4.13: after a call that returned nothing, the next one goes without the written script — and the guide says so', async () => {
+  let n = 0;
+  const sample = makeSample((call) => { n += 1; if (n === 1) call.fail('empty_completion'); else call.answer(COMPLETE); });
+  const W = { id: 'w1', title: 'Matthew 5 — Jones', text: 'What the teacher wrote before recording.' };
+  const block = /WRITTEN SCRIPT \(reference only/;
+  const { P, s } = await editOne(sample, null, W);
+  assert.ok(block.test(sample.calls[0].prompt), 'the first call carries the written script');
+  assert.strictEqual(s.status, 'error');
+  assert.ok(/ran out of time while still thinking/.test(s.error));
+  assert.ok(P.ev('lighterNext')(s));
+  await P.ev('runEditOnSection')(s, sample, null, null, W);
+  assert.ok(!block.test(sample.calls[1].prompt), 'the next call is lighter: no written script');
+  assert.ok(!/5\. WRITTEN SCRIPT/.test(sample.calls[1].prompt), 'and no rule about one');
+  assert.strictEqual(s.status, 'edited');
+  assert.ok(/edited without its written script “Matthew 5 — Jones”/.test(s.summary), 'the summary says so');
+  assert.strictEqual(s.writtenUsed, null);
+  assert.strictEqual(s.attempts[1].lite, 1, 'and so does the record');
+  // Redoing the guide after that success sends the written script again.
+  await P.ev('runEditOnSection')(s, sample, null, null, W);
+  assert.ok(block.test(sample.calls[2].prompt));
+  assert.ok(!s.attempts[2].lite);
+});
 
 test('4.13: every attempt is written down — and a later success does not erase the failures before it', async () => {
   const sample = makeSample((call) => {

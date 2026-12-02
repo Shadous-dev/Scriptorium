@@ -429,7 +429,7 @@ details.gloss-section > * + * { margin-top: 10px; }
 <script id="app-script">
 (function () {
   var root = document.getElementById('app-root');
-  var VERSION = '1.8.0';       // shown at the foot of the page; matches the git tag it was published from
+  var VERSION = '1.8.1';       // shown at the foot of the page; matches the git tag it was published from
 
   /* ==================================================================
      State
@@ -894,6 +894,7 @@ details.gloss-section > * + * { margin-top: 10px; }
         bits.push(a.sent.toLocaleString('en-US') + ' characters sent, ' + a.got.toLocaleString('en-US') + ' back');
         bits.push(a.rows + ' row' + plural(a.rows) + ' read' + (a.outcome === 'ok' ? ' (' + a.applied + ' applied, ' + a.held + ' held back, ' + a.unplaced + ' not placed)' : a.outcome === 'partial' ? ' (' + a.kept + ' kept)' : '') + (a.unreadable ? ', ' + a.unreadable + ' not readable' : ''));
         if (a.part > 1) bits.push('part ' + a.part + ' of the transcript');
+        if (a.lite) bits.push('sent without the written script');
         if (a.tier && a.tier !== 'quick') bits.push('answered by the “' + a.tier + '” model tier');
         var code = a.outcome === 'ok' || a.outcome === 'cancelled' ? '' : (a.why || a.outcome);
         return '<li><span data-ts="' + Number(a.at) + '">' + esc(relTime(a.at)) + '</span> — ' + esc(ended) + ' · ' + esc(bits.join(' · ')) + (code ? ' <span class="attempt-code">' + esc(code) + '</span>' : '') + '</li>';
@@ -912,7 +913,8 @@ details.gloss-section > * + * { margin-top: 10px; }
   function editErrorHtml(s, id, waiting) {
     var again = waiting ? 'It is waiting its turn to be tried again.' : '<button type="button" class="link-btn" data-action="redo-section" data-id="' + id + '">Try again</button>';
     if (s.error === '__stopped__') return '<p class="section-error">Stopped before this one finished. ' + again + '</p>';       // saved that way by an earlier version
-    if (!s.partial) return '<p class="section-error">Couldn’t edit this one: ' + esc(s.error || 'unknown error') + '. ' + again + '</p>';
+    if (!s.partial) return '<p class="section-error">Couldn’t edit this one: ' + esc(s.error || 'unknown error') + '. ' + again +
+      (lighterNext(s) && matchWritten(s) ? ' The next try is a lighter request: it goes without the written script, and the card will say so.' : '') + '</p>';
     return '<p class="section-error">Stopped part-way (about ' + percentDone(s.partial) + '% done): ' + esc(s.error || 'the answer did not finish') + '. ' + again +
       (waiting ? '' : partialHolds(s) ? ' picks up from where it stopped.' : ' starts again from the top, because the transcript or its written script has changed since.') + '</p>';
   }
@@ -1999,7 +2001,7 @@ details.gloss-section > * + * { margin-top: 10px; }
       '3. SCRIPTURE: the speaker quotes Bible verses, usually after a reference ("Verse one", "Job 2:4", "Isaiah 3 verses two through four"). Inside a quoted verse fix ONLY misheard words ("the land of us" to "the land of Uz"); change nothing else — not wording, order, capitalization, or punctuation, even where it looks wrong. Translations read oddly on purpose. The speaker quotes the NIV, sometimes the ESV: never change a quotation to match a verse. If one matches neither translation in meaning or a key word, leave it and report it in a Q row.\n' +
       '4. Flag any sentence that still makes no sense after your edits, with your best guess at what is wrong.\n' +
       // SOURCE-OF-TRUTH 4.9. Sent only for a guide that has a written script, so no other call pays for it (4.6).
-      (hasWritten ? '5. WRITTEN SCRIPT: what the teacher wrote before recording is given below as a reference. The teacher did not read it out word for word, so NEVER change the transcript to match it. ' +
+      (hasWritten ? '5. WRITTEN SCRIPT: what the teacher wrote before recording is given below for reference. It was not read out word for word, so NEVER change the transcript to match it. ' +
         'Use it only as evidence for a fix rules 1 to 3 already allow: a misheard word or name, a question mark where a question was meant, a comma, where a sentence or a quotation ends. End the row of an edit it supports with one more field: script. ' +
         'Where the transcript looks wrong against it in another way — a word dropped or misheard as a different-sounding word, NOT the speaker rewording — still give the edit, ending in script; the page lists it as a suggestion and leaves the transcript as spoken.\n' : '') +
       '\n';
@@ -2041,6 +2043,8 @@ details.gloss-section > * + * { margin-top: 10px; }
     written = String(written || '').trim().slice(0, WRITTEN_PROMPT_MAX);
     return promptHeader(section, !!written, gloss) +
       'Return your corrections as ROWS, not a rewrite: one row per line, every kind together in transcript order, top to bottom; fields separated by " | ". No JSON, no field names, nothing before or after the rows. Example: E | Welcome back my friends | Welcome back, my friends\n' +
+      // 4.13: a call still thinking when the platform's time runs out returns nothing, so the editor is told to write as it goes.
+      'Do not plan or draft first: write each row as you reach it, in one go.\n' +
       'E | find | replace — a grammar or punctuation edit. find: a run of text copied CHARACTER FOR CHARACTER from the transcript below (same quotes, apostrophes, spacing), long enough to be unambiguous, usually 3 to 15 words, never crossing a blank line. replace: the corrected version of exactly that run (nothing, to remove a label). One row per occurrence.\n' +
       'M | find | replace | note — the same for a misheard word or name, with a note of a few words.\n' +
       'F | find | replace | note — the same for a mishearing inside a quoted verse.\n' +
@@ -2080,7 +2084,7 @@ details.gloss-section > * + * { margin-top: 10px; }
     sampling_disabled: 'Claude is not available for this account or organization',
     not_declared: NO_VIEW, capability_disabled: NO_VIEW, capability_removed: NO_VIEW,
     refused: 'Claude declined to work on this transcript as it stands, and asking again unchanged will get the same answer',
-    empty_completion: 'Claude returned nothing for this guide — if that happens again, try splitting it into two guides',
+    empty_completion: 'Claude returned nothing for this guide: it ran out of time while still thinking, before it wrote a word',
     prompt_too_large: 'this transcript and its written script are too long to send together — try splitting the guide in two',
     too_long: 'this transcript is too long for one pass — try splitting it into two guides',
     // The page
@@ -2714,6 +2718,13 @@ details.gloss-section > * + * { margin-top: 10px; }
      ------------------------------------------------------------------ */
 
   var ATTEMPTS_MAX = 8;
+  // 4.13: after a call that came back with nothing to keep, the next call for that guide goes without its written
+  // script. That is the largest thing the page can take out of a request, and the comparison is the heaviest thinking.
+  var LIGHTER_AFTER = { empty_completion: 1, truncated: 1, no_end: 1 };
+  function lighterNext(s) {
+    var list = s.attempts || [], last = list[list.length - 1];
+    return !s.partial && !!last && LIGHTER_AFTER.hasOwnProperty(last.outcome);
+  }
   function newAttempt() {
     return { at: Date.now(), ms: 0, waitMs: 0, outcome: '', why: '', message: '', sent: 0, got: 0, rows: 0,
              applied: 0, held: 0, unplaced: 0, unreadable: 0, kept: 0, reach: 0, part: 1, tier: '' };
@@ -2769,6 +2780,10 @@ details.gloss-section > * + * { margin-top: 10px; }
     try {
       if (written && written.error) { writtenNote = written.error; written = null; }
       if (written && !String(written.text || '').trim()) written = null;
+      if (written && lighterNext(s)) {
+        writtenNote = 'This guide was edited without its written script' + (written.title ? ' “' + String(written.title) + '”' : '') + ', because the fuller request got no answer from Claude. Redo this one to try again with it.';
+        written = null; att.lite = 1;
+      }
       prepared = fixCapitals(fixNames(fixReferences(mechanics(rawAtStart, local), local), local), local, true);
       // 4.12: the approved glossary terms that bear on this guide travel in the same one call (4.6).
       var gloss = { names: [], hints: [] };
@@ -2785,7 +2800,9 @@ details.gloss-section > * + * { margin-top: 10px; }
 
     // The text form of the call, not the JSON one: the page gets the answer as it is written, whether it was cut
     // short, and whatever had arrived when a call failed. No time limit is set here; the platform has its own.
-    var options = { modelTier: 'quick', cache: false, onText: function (update) {
+    // `effort: 'low'` asks for the least thinking: a call that is still thinking when the platform's time runs out
+    // comes back with nothing (4.13). Where the platform does not take the option it is ignored.
+    var options = { modelTier: 'quick', effort: 'low', cache: false, onText: function (update) {
       var text = (update && typeof update.text === 'string') ? update.text : '';
       if (!firstText && text) firstText = Date.now();
       if (hooks.onText) { try { hooks.onText(text.length); } catch (err) {} }

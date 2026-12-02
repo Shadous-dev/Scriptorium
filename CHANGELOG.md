@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.8.1 — guides that came back with nothing (2026-12-02)
+
+`SOURCE-OF-TRUTH.md` was amended first, in its own commit: 4.13 now says what a call that returns nothing means, and what the next try does.
+
+Published 2026-12-02.
+
+What the first live pass on 1.8.0 showed
+- The attempt records added in 1.8.0 were read for one book of 23 guides. Every call waited 100 to 130 seconds before its first words, then wrote its whole answer in 2 to 5 seconds. The platform ends a call at about 128 seconds. A call still thinking at that point came back with nothing ("Claude returned nothing"), or was cut short a few lines in.
+- So the slow part of an edit was never the writing. It is Claude thinking before it writes, and 1.8.0 did not touch that. It also stopped the hidden second call, so guides that the second call used to rescue now showed as failed. That is why more guides failed, not fewer.
+- Matching guides to written scripts was not the cause: every guide in that book was matched.
+
+What changed
+- **Every edit call asks for the least thinking the platform allows** (`effort: 'low'`), and the instructions tell the editor to write each row as it reaches it.
+- **After a call that returned nothing, the next try is lighter.** It goes without the written script, the heaviest thing in the request. The card says so before the try, the summary of the Edited Transcript says so after it, and the attempt record marks it. **Redo this one** later sends the written script again.
+- The card for an empty answer now says what happened: Claude ran out of time while still thinking.
+
+Checked before publishing
+- The test suite, with one new check for the lighter try.
+- Not yet measured on the live page: whether the platform honours the request for less thinking. The attempt records will show it, as "first words after N s", on the first pass.
+
 ## 1.8.0 — guides that failed with "error", a quicker edit, and Descript names kept (2026-12-01)
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit: 4.13 is new (a failed edit says why, keeps what arrived, and is never repeated behind the reader's back), 4.5 and 4.6 say what that means for a redo and for cost, section 5 says the answer comes back as plain rows, and section 6 says a pulled guide keeps its Descript name. The artifact's connector list does not change. The edit pass still uses the same model.
