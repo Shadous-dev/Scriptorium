@@ -1218,7 +1218,7 @@
     var note = '';
     if (s.status === 'edited') {
       var used = s.writtenUsed && s.writtenUsed.id;
-      if (m && used !== m.entry.id) note = used ? 'The edit pass used “' + s.writtenUsed.title + '”, not this one. Redo this one to use it.' : 'The edit pass ran before this was matched. Redo this one to use it.';
+      if (m && used !== m.entry.id) note = used ? 'The edit pass used “' + s.writtenUsed.title + '”, not this one. Redo this one to use it.' : 'The edit pass ran without this written script. Redo this one to use it.';
       else if (!m && used) note = 'The edit pass used “' + s.writtenUsed.title + '”.';
     }
     return '<p class="written-line">' + html + (note ? ' <span class="written-note">' + esc(note) + '</span>' : '') + '</p>';

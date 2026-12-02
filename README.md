@@ -480,6 +480,7 @@ was published from. `git show v1.0.0:dist/index.html` gets you back to it.
 
 | Tag | What it is |
 |---|---|
+| `v1.8.3` | Every try sends the written script assigned to the guide: the lighter retry of 1.8.1 and 1.8.2 is gone. The card of an edited guide says plainly when its edit ran without the script assigned now. |
 | `v1.8.2` | The edit pass moves from the quick model to the balanced one, because the quick one ran out of its time on about half the guides. The lighter retry now survives a stopped try. |
 | `v1.8.1` | Every edit call asks Claude for the least thinking, so fewer calls run out of time and come back empty. After a call that returned nothing, the next try goes without the written script, and says so. |
 | `v1.8.0` | Pulled guides keep their Descript names. The edit pass asks Claude once per guide, keeps what arrived when a call fails, says why, and runs one queue with a Stop that works. A leaner answer, so each guide takes less time. Published 2026-12-01. |

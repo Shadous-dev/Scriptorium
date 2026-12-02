@@ -664,15 +664,6 @@
   // page on 2026-12-02: it took 70 to 130 seconds before its first words whatever was sent, against a limit of about
   // 128 seconds, so half its calls came back empty.
   var EDIT_TIER = 'default';
-  // 4.13: after a call that came back with nothing to keep, the next call for that guide goes without its written
-  // script: the largest thing the page can take out of a request. A try that was stopped, or whose connection
-  // dropped, says nothing about the request, so the check looks past those to the last call that got a verdict.
-  var LIGHTER_AFTER = { empty_completion: 1, truncated: 1, no_end: 1 }, NO_VERDICT = { cancelled: 1, upstream_error: 1 };
-  function lighterNext(s) {
-    var list = s.attempts || [], i = list.length - 1;
-    while (i >= 0 && NO_VERDICT.hasOwnProperty(list[i].outcome)) i -= 1;
-    return !s.partial && i >= 0 && LIGHTER_AFTER.hasOwnProperty(list[i].outcome);
-  }
   function newAttempt() {
     return { at: Date.now(), ms: 0, waitMs: 0, outcome: '', why: '', message: '', sent: 0, got: 0, rows: 0,
              applied: 0, held: 0, unplaced: 0, unreadable: 0, kept: 0, reach: 0, part: 1, tier: '' };
@@ -728,10 +719,6 @@
     try {
       if (written && written.error) { writtenNote = written.error; written = null; }
       if (written && !String(written.text || '').trim()) written = null;
-      if (written && lighterNext(s)) {
-        writtenNote = 'This guide was edited without its written script' + (written.title ? ' “' + String(written.title) + '”' : '') + ', because the fuller request got no answer from Claude. Redo this one to try again with it.';
-        written = null; att.lite = 1;
-      }
       prepared = fixCapitals(fixNames(fixReferences(mechanics(rawAtStart, local), local), local), local, true);
       // 4.12: the approved glossary terms that bear on this guide travel in the same one call (4.6).
       var gloss = { names: [], hints: [] };

@@ -375,7 +375,7 @@ test('a refusal keeps nothing, even when some text had arrived first', async () 
 
 /* ---- The attempt record ---- */
 
-test('4.13: after a call that returned nothing, the next one goes without the written script — and the guide says so', async () => {
+test('4.13: a try after a call that returned nothing sends the same request — the written script still goes with it', async () => {
   let n = 0;
   const sample = makeSample((call) => { n += 1; if (n === 1) call.fail('empty_completion'); else call.answer(COMPLETE); });
   const W = { id: 'w1', title: 'Matthew 5 — Jones', text: 'What the teacher wrote before recording.' };
@@ -384,22 +384,13 @@ test('4.13: after a call that returned nothing, the next one goes without the wr
   assert.ok(block.test(sample.calls[0].prompt), 'the first call carries the written script');
   assert.strictEqual(s.status, 'error');
   assert.ok(/ran out of time while still thinking/.test(s.error));
-  assert.ok(P.ev('lighterNext')(s));
-  // A try that was stopped, or whose connection dropped, does not undo that: the next call is still the lighter one.
-  s.attempts.push({ at: 1, outcome: 'cancelled' }, { at: 2, outcome: 'upstream_error' });
-  assert.ok(P.ev('lighterNext')(s), 'a stopped try in between changes nothing');
-  s.attempts.length = 1;
   await P.ev('runEditOnSection')(s, sample, null, null, W);
-  assert.ok(!block.test(sample.calls[1].prompt), 'the next call is lighter: no written script');
-  assert.ok(!/5\. WRITTEN SCRIPT/.test(sample.calls[1].prompt), 'and no rule about one');
+  assert.ok(block.test(sample.calls[1].prompt), 'and so does the next one: the page never leaves it out on its own');
+  assert.strictEqual(sample.calls[1].prompt, sample.calls[0].prompt, 'the very same request');
   assert.strictEqual(s.status, 'edited');
-  assert.ok(/edited without its written script “Matthew 5 — Jones”/.test(s.summary), 'the summary says so');
-  assert.strictEqual(s.writtenUsed, null);
-  assert.strictEqual(s.attempts[1].lite, 1, 'and so does the record');
-  // Redoing the guide after that success sends the written script again.
-  await P.ev('runEditOnSection')(s, sample, null, null, W);
-  assert.ok(block.test(sample.calls[2].prompt));
-  assert.ok(!s.attempts[2].lite);
+  assert.deepStrictEqual(s.writtenUsed, { id: 'w1', title: 'Matthew 5 — Jones' });
+  assert.ok(!/without its written script/.test(s.summary));
+  assert.ok(!s.attempts[1].lite);
 });
 
 test('4.13: every attempt is written down — and a later success does not erase the failures before it', async () => {

@@ -81,7 +81,7 @@
       var row = { at: num(a.at), ms: num(a.ms), waitMs: num(a.waitMs), outcome: String(a.outcome || '').slice(0, 40), why: String(a.why || '').slice(0, 40),
                message: String(a.message || '').slice(0, 200), sent: num(a.sent), got: num(a.got), rows: num(a.rows), applied: num(a.applied), held: num(a.held),
                unplaced: num(a.unplaced), unreadable: num(a.unreadable), kept: num(a.kept), reach: num(a.reach), part: num(a.part) || 1, tier: String(a.tier || '').slice(0, 20) };
-      if (a.lite) row.lite = 1;                    // sent without the written script (4.13)
+      if (a.lite) row.lite = 1;                    // kept on records from 1.8.1 and 1.8.2, which could leave the written script out
       return row;
     });
   }

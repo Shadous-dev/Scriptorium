@@ -462,7 +462,7 @@ test('the card says which written script stands behind the guide, and when the e
   assert.ok(/Written script: <strong>Luke 24 — &lt;Jones&gt;<\/strong>/.test(line) && /matched by title and wording/.test(line) && /data-action="written-pick"/.test(line));
   assert.ok(!/Redo this one/.test(line), 'nothing to redo before the first edit pass');
   await P.runEditOnSection(s, editor(nothing));
-  assert.ok(/ran before this was matched\. Redo this one to use it/.test(P.renderWrittenLine(s)));
+  assert.ok(/The edit pass ran without this written script\. Redo this one to use it/.test(P.renderWrittenLine(s)));
   await P.runEditOnSection(s, editor(nothing), null, false, { id: 'wL', title: 'Luke 24 — <Jones>', text: WRITTEN_LUKE });
   assert.ok(!/Redo this one/.test(P.renderWrittenLine(s)));
   assert.ok(/No written script matches this guide/.test(P.renderWrittenLine(guide(P, 'Luke – Chapter 3', 'in the fifteenth year of tiberius'))));

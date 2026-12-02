@@ -109,6 +109,36 @@ test('SECURITY: a written script\'s title is shown as text in the badge and in t
   assert.ok(!/title="[^"]*"><img/.test(html) && /&quot;&gt;&lt;img/.test(html), 'and cannot close the attribute it sits in');
 });
 
+test('4.9: the script assigned when the edit pass starts is the one it uses — a change or "none" picked before the first edit is simply the assignment', async () => {
+  const sent = [], sample = (prompt) => { sent.push(prompt); return Promise.resolve({ text: 'END', truncated: false, modelTierApplied: 'default' }); };
+  const line = (P) => P.ev('renderWrittenLine')(P.ev('state').sections[0]);
+  const fresh = () => bookWith({ g1: draft('Luke – Chapter 1', { raw: 'welcome back my friends' }) }, { w1: 'Luke 1 — Jones', w2: 'Luke 2 — Jones' });
+  // Changed by hand before the edit: no word about "not used", and the edit uses the one picked.
+  const P = await fresh(), s = P.ev('state').sections[0];
+  assert.deepStrictEqual([state(P, 0).kind, state(P, 0).title], ['ready', 'Luke 1 — Jones'], 'the page matched one by itself');
+  P.ev('setWritten')('g1', 'w2'); await settle();
+  assert.deepStrictEqual([state(P, 0).kind, state(P, 0).title], ['ready', 'Luke 2 — Jones']);
+  assert.ok(!/Redo this one|not this one|not used/.test(line(P) + badge(P, 0)), 'nothing to redo: it has not been edited yet');
+  await P.ev('runEditOnSection')(s, sample, null, false, await P.ev('writtenFor')(s));
+  assert.ok(/The teacher wrote this for Luke 2 — Jones\./.test(sent[0]) && !/Luke 1 — Jones/.test(sent[0]), 'the one picked went with the call, not the one first matched');
+  assert.deepStrictEqual([state(P, 0).kind, state(P, 0).title], ['used', 'Luke 2 — Jones']);
+  assert.ok(!/Redo this one/.test(line(P)));
+  // "None" before the edit: the call goes without one, and the card has nothing to put right.
+  const Q = await fresh(), q = Q.ev('state').sections[0];
+  Q.ev('setWritten')('g1', 'none'); await settle();
+  assert.strictEqual(state(Q, 0).kind, 'off');
+  await Q.ev('runEditOnSection')(q, sample, null, false, await Q.ev('writtenFor')(q));
+  assert.ok(!/WRITTEN SCRIPT/.test(sent[1]), 'none means none');
+  assert.strictEqual(state(Q, 0).kind, 'off');
+  assert.ok(!/Redo this one/.test(line(Q)));
+  // Only a change made after the edit leaves something to redo, and the card says what the edit really did.
+  Q.ev('setWritten')('g1', ''); await settle();
+  assert.strictEqual(state(Q, 0).kind, 'pending');
+  assert.ok(/The edit pass ran without this written script\. Redo this one to use it\./.test(line(Q)));
+  P.ev('setWritten')('g1', 'w1'); await settle();
+  assert.ok(/The edit pass used “Luke 2 — Jones”, not this one\. Redo this one to use it\./.test(line(P)));
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {

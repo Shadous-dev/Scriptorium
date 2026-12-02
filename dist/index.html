@@ -429,7 +429,7 @@ details.gloss-section > * + * { margin-top: 10px; }
 <script id="app-script">
 (function () {
   var root = document.getElementById('app-root');
-  var VERSION = '1.8.2';       // shown at the foot of the page; matches the git tag it was published from
+  var VERSION = '1.8.3';       // shown at the foot of the page; matches the git tag it was published from
 
   /* ==================================================================
      State
@@ -894,7 +894,7 @@ details.gloss-section > * + * { margin-top: 10px; }
         bits.push(a.sent.toLocaleString('en-US') + ' characters sent, ' + a.got.toLocaleString('en-US') + ' back');
         bits.push(a.rows + ' row' + plural(a.rows) + ' read' + (a.outcome === 'ok' ? ' (' + a.applied + ' applied, ' + a.held + ' held back, ' + a.unplaced + ' not placed)' : a.outcome === 'partial' ? ' (' + a.kept + ' kept)' : '') + (a.unreadable ? ', ' + a.unreadable + ' not readable' : ''));
         if (a.part > 1) bits.push('part ' + a.part + ' of the transcript');
-        if (a.lite) bits.push('sent without the written script');
+        if (a.lite) bits.push('sent without the written script');       // a try recorded by 1.8.1 or 1.8.2, which left it out after an empty answer
         if (a.tier && a.tier !== EDIT_TIER) bits.push('answered by the “' + a.tier + '” model tier');
         var code = a.outcome === 'ok' || a.outcome === 'cancelled' ? '' : (a.why || a.outcome);
         return '<li><span data-ts="' + Number(a.at) + '">' + esc(relTime(a.at)) + '</span> — ' + esc(ended) + ' · ' + esc(bits.join(' · ')) + (code ? ' <span class="attempt-code">' + esc(code) + '</span>' : '') + '</li>';
@@ -913,8 +913,7 @@ details.gloss-section > * + * { margin-top: 10px; }
   function editErrorHtml(s, id, waiting) {
     var again = waiting ? 'It is waiting its turn to be tried again.' : '<button type="button" class="link-btn" data-action="redo-section" data-id="' + id + '">Try again</button>';
     if (s.error === '__stopped__') return '<p class="section-error">Stopped before this one finished. ' + again + '</p>';       // saved that way by an earlier version
-    if (!s.partial) return '<p class="section-error">Couldn’t edit this one: ' + esc(s.error || 'unknown error') + '. ' + again +
-      (lighterNext(s) && matchWritten(s) ? ' The next try is a lighter request: it goes without the written script, and the card will say so.' : '') + '</p>';
+    if (!s.partial) return '<p class="section-error">Couldn’t edit this one: ' + esc(s.error || 'unknown error') + '. ' + again + '</p>';
     return '<p class="section-error">Stopped part-way (about ' + percentDone(s.partial) + '% done): ' + esc(s.error || 'the answer did not finish') + '. ' + again +
       (waiting ? '' : partialHolds(s) ? ' picks up from where it stopped.' : ' starts again from the top, because the transcript or its written script has changed since.') + '</p>';
   }
@@ -1418,7 +1417,7 @@ details.gloss-section > * + * { margin-top: 10px; }
       var row = { at: num(a.at), ms: num(a.ms), waitMs: num(a.waitMs), outcome: String(a.outcome || '').slice(0, 40), why: String(a.why || '').slice(0, 40),
                message: String(a.message || '').slice(0, 200), sent: num(a.sent), got: num(a.got), rows: num(a.rows), applied: num(a.applied), held: num(a.held),
                unplaced: num(a.unplaced), unreadable: num(a.unreadable), kept: num(a.kept), reach: num(a.reach), part: num(a.part) || 1, tier: String(a.tier || '').slice(0, 20) };
-      if (a.lite) row.lite = 1;                    // sent without the written script (4.13)
+      if (a.lite) row.lite = 1;                    // kept on records from 1.8.1 and 1.8.2, which could leave the written script out
       return row;
     });
   }
@@ -2724,15 +2723,6 @@ details.gloss-section > * + * { margin-top: 10px; }
   // page on 2026-12-02: it took 70 to 130 seconds before its first words whatever was sent, against a limit of about
   // 128 seconds, so half its calls came back empty.
   var EDIT_TIER = 'default';
-  // 4.13: after a call that came back with nothing to keep, the next call for that guide goes without its written
-  // script: the largest thing the page can take out of a request. A try that was stopped, or whose connection
-  // dropped, says nothing about the request, so the check looks past those to the last call that got a verdict.
-  var LIGHTER_AFTER = { empty_completion: 1, truncated: 1, no_end: 1 }, NO_VERDICT = { cancelled: 1, upstream_error: 1 };
-  function lighterNext(s) {
-    var list = s.attempts || [], i = list.length - 1;
-    while (i >= 0 && NO_VERDICT.hasOwnProperty(list[i].outcome)) i -= 1;
-    return !s.partial && i >= 0 && LIGHTER_AFTER.hasOwnProperty(list[i].outcome);
-  }
   function newAttempt() {
     return { at: Date.now(), ms: 0, waitMs: 0, outcome: '', why: '', message: '', sent: 0, got: 0, rows: 0,
              applied: 0, held: 0, unplaced: 0, unreadable: 0, kept: 0, reach: 0, part: 1, tier: '' };
@@ -2788,10 +2778,6 @@ details.gloss-section > * + * { margin-top: 10px; }
     try {
       if (written && written.error) { writtenNote = written.error; written = null; }
       if (written && !String(written.text || '').trim()) written = null;
-      if (written && lighterNext(s)) {
-        writtenNote = 'This guide was edited without its written script' + (written.title ? ' “' + String(written.title) + '”' : '') + ', because the fuller request got no answer from Claude. Redo this one to try again with it.';
-        written = null; att.lite = 1;
-      }
       prepared = fixCapitals(fixNames(fixReferences(mechanics(rawAtStart, local), local), local), local, true);
       // 4.12: the approved glossary terms that bear on this guide travel in the same one call (4.6).
       var gloss = { names: [], hints: [] };
@@ -5111,7 +5097,7 @@ details.gloss-section > * + * { margin-top: 10px; }
     var note = '';
     if (s.status === 'edited') {
       var used = s.writtenUsed && s.writtenUsed.id;
-      if (m && used !== m.entry.id) note = used ? 'The edit pass used “' + s.writtenUsed.title + '”, not this one. Redo this one to use it.' : 'The edit pass ran before this was matched. Redo this one to use it.';
+      if (m && used !== m.entry.id) note = used ? 'The edit pass used “' + s.writtenUsed.title + '”, not this one. Redo this one to use it.' : 'The edit pass ran without this written script. Redo this one to use it.';
       else if (!m && used) note = 'The edit pass used “' + s.writtenUsed.title + '”.';
     }
     return '<p class="written-line">' + html + (note ? ' <span class="written-note">' + esc(note) + '</span>' : '') + '</p>';

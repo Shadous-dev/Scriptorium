@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.8.3 — the written script always goes with the edit (2026-12-02)
+
+Not published yet.
+
+What changed
+- **The lighter retry is gone.** In 1.8.1 and 1.8.2, after a call came back empty, the next try for that guide left the written script out. The edit now runs on the balanced model and answers in seconds, so there is no reason to leave it out. Every try sends the written script assigned to the guide.
+- **The card says what the edit really did.** An edited guide whose edit did not use the script assigned now used to say "The edit pass ran before this was matched", which was wrong when the script had been set to "none" for the edit, or left out by the lighter retry. It now says "The edit pass ran without this written script. Redo this one to use it."
+- **What counts as assigned is written down** (SOURCE-OF-TRUTH 4.9). The edit uses the script assigned to the guide when the pass starts. A match the page made counts. A script picked by hand before the edit is simply the assignment, with nothing to redo. "None" means the pass runs without one. The page already worked this way; a test now holds it in place.
+
+Checked before publishing
+- The test suite.
+- Not measured on the live page: how long an edit takes on the balanced model when a written script goes with it. The two measured edits (about 9 seconds each) were both sent without one.
+
 ## 1.8.2 — the edit moves to the balanced model (2026-12-02)
 
 Published 2026-12-02.

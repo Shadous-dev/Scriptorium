@@ -133,7 +133,7 @@
         bits.push(a.sent.toLocaleString('en-US') + ' characters sent, ' + a.got.toLocaleString('en-US') + ' back');
         bits.push(a.rows + ' row' + plural(a.rows) + ' read' + (a.outcome === 'ok' ? ' (' + a.applied + ' applied, ' + a.held + ' held back, ' + a.unplaced + ' not placed)' : a.outcome === 'partial' ? ' (' + a.kept + ' kept)' : '') + (a.unreadable ? ', ' + a.unreadable + ' not readable' : ''));
         if (a.part > 1) bits.push('part ' + a.part + ' of the transcript');
-        if (a.lite) bits.push('sent without the written script');
+        if (a.lite) bits.push('sent without the written script');       // a try recorded by 1.8.1 or 1.8.2, which left it out after an empty answer
         if (a.tier && a.tier !== EDIT_TIER) bits.push('answered by the “' + a.tier + '” model tier');
         var code = a.outcome === 'ok' || a.outcome === 'cancelled' ? '' : (a.why || a.outcome);
         return '<li><span data-ts="' + Number(a.at) + '">' + esc(relTime(a.at)) + '</span> — ' + esc(ended) + ' · ' + esc(bits.join(' · ')) + (code ? ' <span class="attempt-code">' + esc(code) + '</span>' : '') + '</li>';
@@ -152,8 +152,7 @@
   function editErrorHtml(s, id, waiting) {
     var again = waiting ? 'It is waiting its turn to be tried again.' : '<button type="button" class="link-btn" data-action="redo-section" data-id="' + id + '">Try again</button>';
     if (s.error === '__stopped__') return '<p class="section-error">Stopped before this one finished. ' + again + '</p>';       // saved that way by an earlier version
-    if (!s.partial) return '<p class="section-error">Couldn’t edit this one: ' + esc(s.error || 'unknown error') + '. ' + again +
-      (lighterNext(s) && matchWritten(s) ? ' The next try is a lighter request: it goes without the written script, and the card will say so.' : '') + '</p>';
+    if (!s.partial) return '<p class="section-error">Couldn’t edit this one: ' + esc(s.error || 'unknown error') + '. ' + again + '</p>';
     return '<p class="section-error">Stopped part-way (about ' + percentDone(s.partial) + '% done): ' + esc(s.error || 'the answer did not finish') + '. ' + again +
       (waiting ? '' : partialHolds(s) ? ' picks up from where it stopped.' : ' starts again from the top, because the transcript or its written script has changed since.') + '</p>';
   }
