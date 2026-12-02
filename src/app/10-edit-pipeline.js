@@ -660,12 +660,18 @@
      ------------------------------------------------------------------ */
 
   var ATTEMPTS_MAX = 8;
+  // The model tier every edit call asks for. 'default' is the balanced model. The quick one was measured on the live
+  // page on 2026-12-02: it took 70 to 130 seconds before its first words whatever was sent, against a limit of about
+  // 128 seconds, so half its calls came back empty.
+  var EDIT_TIER = 'default';
   // 4.13: after a call that came back with nothing to keep, the next call for that guide goes without its written
-  // script. That is the largest thing the page can take out of a request, and the comparison is the heaviest thinking.
-  var LIGHTER_AFTER = { empty_completion: 1, truncated: 1, no_end: 1 };
+  // script: the largest thing the page can take out of a request. A try that was stopped, or whose connection
+  // dropped, says nothing about the request, so the check looks past those to the last call that got a verdict.
+  var LIGHTER_AFTER = { empty_completion: 1, truncated: 1, no_end: 1 }, NO_VERDICT = { cancelled: 1, upstream_error: 1 };
   function lighterNext(s) {
-    var list = s.attempts || [], last = list[list.length - 1];
-    return !s.partial && !!last && LIGHTER_AFTER.hasOwnProperty(last.outcome);
+    var list = s.attempts || [], i = list.length - 1;
+    while (i >= 0 && NO_VERDICT.hasOwnProperty(list[i].outcome)) i -= 1;
+    return !s.partial && i >= 0 && LIGHTER_AFTER.hasOwnProperty(list[i].outcome);
   }
   function newAttempt() {
     return { at: Date.now(), ms: 0, waitMs: 0, outcome: '', why: '', message: '', sent: 0, got: 0, rows: 0,
@@ -744,7 +750,7 @@
     // short, and whatever had arrived when a call failed. No time limit is set here; the platform has its own.
     // `effort: 'low'` asks for the least thinking: a call that is still thinking when the platform's time runs out
     // comes back with nothing (4.13). Where the platform does not take the option it is ignored.
-    var options = { modelTier: 'quick', effort: 'low', cache: false, onText: function (update) {
+    var options = { modelTier: EDIT_TIER, effort: 'low', cache: false, onText: function (update) {
       var text = (update && typeof update.text === 'string') ? update.text : '';
       if (!firstText && text) firstText = Date.now();
       if (hooks.onText) { try { hooks.onText(text.length); } catch (err) {} }

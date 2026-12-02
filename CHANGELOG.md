@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.8.2 — the edit moves to the balanced model (2026-12-02)
+
+Not published yet.
+
+What 1.8.1 showed on the live page
+- **Asking for less thinking made no difference on the quick model.** The wait before the first words stayed at 95 to 128 seconds, and three of four guides failed again.
+- **Taking the written script out did not fix it either.** Of two guides sent without it, one finished after a 76-second wait and one came back empty at 125 seconds.
+- Earlier, a guide with a third of its transcript left still waited 118 seconds. So neither the script nor the length of the transcript drives the wait. It is the quick model on this platform, or the instructions sent with every request.
+
+What changed
+- **Every edit call now asks for the balanced model tier** in place of the quick one (Noah's decision, 2026-12-02). It is documented to have a longer limit. It uses more of the reader's Claude usage per guide. Whether it is faster or more reliable here has not been measured: the attempt records will show it.
+- **The lighter retry survives a stopped try.** In 1.8.1 a try that was stopped, or whose connection dropped, made the next try send the full request again. The check now looks past those.
+- **The attempt record keeps the "sent without the written script" mark.** 1.8.1 set it and then lost it on saving.
+
+Checked before publishing
+- The test suite.
+- Not measured: anything about the balanced model on the live page.
+
 ## 1.8.1 — guides that came back with nothing (2026-12-02)
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit: 4.13 now says what a call that returns nothing means, and what the next try does.

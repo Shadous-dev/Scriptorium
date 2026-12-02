@@ -429,7 +429,7 @@ details.gloss-section > * + * { margin-top: 10px; }
 <script id="app-script">
 (function () {
   var root = document.getElementById('app-root');
-  var VERSION = '1.8.1';       // shown at the foot of the page; matches the git tag it was published from
+  var VERSION = '1.8.2';       // shown at the foot of the page; matches the git tag it was published from
 
   /* ==================================================================
      State
@@ -895,7 +895,7 @@ details.gloss-section > * + * { margin-top: 10px; }
         bits.push(a.rows + ' row' + plural(a.rows) + ' read' + (a.outcome === 'ok' ? ' (' + a.applied + ' applied, ' + a.held + ' held back, ' + a.unplaced + ' not placed)' : a.outcome === 'partial' ? ' (' + a.kept + ' kept)' : '') + (a.unreadable ? ', ' + a.unreadable + ' not readable' : ''));
         if (a.part > 1) bits.push('part ' + a.part + ' of the transcript');
         if (a.lite) bits.push('sent without the written script');
-        if (a.tier && a.tier !== 'quick') bits.push('answered by the “' + a.tier + '” model tier');
+        if (a.tier && a.tier !== EDIT_TIER) bits.push('answered by the “' + a.tier + '” model tier');
         var code = a.outcome === 'ok' || a.outcome === 'cancelled' ? '' : (a.why || a.outcome);
         return '<li><span data-ts="' + Number(a.at) + '">' + esc(relTime(a.at)) + '</span> — ' + esc(ended) + ' · ' + esc(bits.join(' · ')) + (code ? ' <span class="attempt-code">' + esc(code) + '</span>' : '') + '</li>';
       }).join('') + '</ul></details>';
@@ -1415,9 +1415,11 @@ details.gloss-section > * + * { margin-top: 10px; }
   function attemptRows(list) {
     function num(v) { v = Number(v); return (v > 0 && isFinite(v)) ? Math.round(v) : 0; }
     return flatRows(list).slice(-ATTEMPTS_MAX).map(function (a) {
-      return { at: num(a.at), ms: num(a.ms), waitMs: num(a.waitMs), outcome: String(a.outcome || '').slice(0, 40), why: String(a.why || '').slice(0, 40),
+      var row = { at: num(a.at), ms: num(a.ms), waitMs: num(a.waitMs), outcome: String(a.outcome || '').slice(0, 40), why: String(a.why || '').slice(0, 40),
                message: String(a.message || '').slice(0, 200), sent: num(a.sent), got: num(a.got), rows: num(a.rows), applied: num(a.applied), held: num(a.held),
                unplaced: num(a.unplaced), unreadable: num(a.unreadable), kept: num(a.kept), reach: num(a.reach), part: num(a.part) || 1, tier: String(a.tier || '').slice(0, 20) };
+      if (a.lite) row.lite = 1;                    // sent without the written script (4.13)
+      return row;
     });
   }
   // What an unfinished answer left: where the next call starts, and the rows already in hand.
@@ -2718,12 +2720,18 @@ details.gloss-section > * + * { margin-top: 10px; }
      ------------------------------------------------------------------ */
 
   var ATTEMPTS_MAX = 8;
+  // The model tier every edit call asks for. 'default' is the balanced model. The quick one was measured on the live
+  // page on 2026-12-02: it took 70 to 130 seconds before its first words whatever was sent, against a limit of about
+  // 128 seconds, so half its calls came back empty.
+  var EDIT_TIER = 'default';
   // 4.13: after a call that came back with nothing to keep, the next call for that guide goes without its written
-  // script. That is the largest thing the page can take out of a request, and the comparison is the heaviest thinking.
-  var LIGHTER_AFTER = { empty_completion: 1, truncated: 1, no_end: 1 };
+  // script: the largest thing the page can take out of a request. A try that was stopped, or whose connection
+  // dropped, says nothing about the request, so the check looks past those to the last call that got a verdict.
+  var LIGHTER_AFTER = { empty_completion: 1, truncated: 1, no_end: 1 }, NO_VERDICT = { cancelled: 1, upstream_error: 1 };
   function lighterNext(s) {
-    var list = s.attempts || [], last = list[list.length - 1];
-    return !s.partial && !!last && LIGHTER_AFTER.hasOwnProperty(last.outcome);
+    var list = s.attempts || [], i = list.length - 1;
+    while (i >= 0 && NO_VERDICT.hasOwnProperty(list[i].outcome)) i -= 1;
+    return !s.partial && i >= 0 && LIGHTER_AFTER.hasOwnProperty(list[i].outcome);
   }
   function newAttempt() {
     return { at: Date.now(), ms: 0, waitMs: 0, outcome: '', why: '', message: '', sent: 0, got: 0, rows: 0,
@@ -2802,7 +2810,7 @@ details.gloss-section > * + * { margin-top: 10px; }
     // short, and whatever had arrived when a call failed. No time limit is set here; the platform has its own.
     // `effort: 'low'` asks for the least thinking: a call that is still thinking when the platform's time runs out
     // comes back with nothing (4.13). Where the platform does not take the option it is ignored.
-    var options = { modelTier: 'quick', effort: 'low', cache: false, onText: function (update) {
+    var options = { modelTier: EDIT_TIER, effort: 'low', cache: false, onText: function (update) {
       var text = (update && typeof update.text === 'string') ? update.text : '';
       if (!firstText && text) firstText = Date.now();
       if (hooks.onText) { try { hooks.onText(text.length); } catch (err) {} }

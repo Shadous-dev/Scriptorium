@@ -179,7 +179,7 @@ test('4.13: a row that cannot be read costs that row — the card says how many,
 
 /* ---- The call itself ---- */
 
-test('the call is the text form, on the quick tier, uncached, with the answer streamed — and nothing sets a time limit', async () => {
+test('the call is the text form, on the balanced model tier, uncached, with the answer streamed — and nothing sets a time limit', async () => {
   const sample = makeSample((call) => call.answer(COMPLETE));
   const P = await bookWith({ g1: draft('Matthew – Chapter 5') }, sample);
   let timers = 0;
@@ -190,7 +190,7 @@ test('the call is the text form, on the quick tier, uncached, with the answer st
   const o = sample.calls[0].options;
   assert.deepStrictEqual(Object.keys(o).sort(), ['cache', 'effort', 'modelTier', 'onText', 'signal']);
   assert.strictEqual(o.effort, 'low', 'the least thinking: a call still thinking when its time runs out returns nothing');
-  assert.strictEqual(o.modelTier, 'quick');
+  assert.strictEqual(o.modelTier, 'default', 'the quick tier ran out of its time on half the guides of a live pass');
   assert.strictEqual(o.cache, false);
   assert.strictEqual(typeof o.onText, 'function');
   assert.ok(o.signal && typeof o.signal.aborted === 'boolean', 'a signal of its own, so Stop can reach it');
@@ -385,6 +385,10 @@ test('4.13: after a call that returned nothing, the next one goes without the wr
   assert.strictEqual(s.status, 'error');
   assert.ok(/ran out of time while still thinking/.test(s.error));
   assert.ok(P.ev('lighterNext')(s));
+  // A try that was stopped, or whose connection dropped, does not undo that: the next call is still the lighter one.
+  s.attempts.push({ at: 1, outcome: 'cancelled' }, { at: 2, outcome: 'upstream_error' });
+  assert.ok(P.ev('lighterNext')(s), 'a stopped try in between changes nothing');
+  s.attempts.length = 1;
   await P.ev('runEditOnSection')(s, sample, null, null, W);
   assert.ok(!block.test(sample.calls[1].prompt), 'the next call is lighter: no written script');
   assert.ok(!/5\. WRITTEN SCRIPT/.test(sample.calls[1].prompt), 'and no rule about one');

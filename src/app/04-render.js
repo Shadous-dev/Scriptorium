@@ -134,7 +134,7 @@
         bits.push(a.rows + ' row' + plural(a.rows) + ' read' + (a.outcome === 'ok' ? ' (' + a.applied + ' applied, ' + a.held + ' held back, ' + a.unplaced + ' not placed)' : a.outcome === 'partial' ? ' (' + a.kept + ' kept)' : '') + (a.unreadable ? ', ' + a.unreadable + ' not readable' : ''));
         if (a.part > 1) bits.push('part ' + a.part + ' of the transcript');
         if (a.lite) bits.push('sent without the written script');
-        if (a.tier && a.tier !== 'quick') bits.push('answered by the “' + a.tier + '” model tier');
+        if (a.tier && a.tier !== EDIT_TIER) bits.push('answered by the “' + a.tier + '” model tier');
         var code = a.outcome === 'ok' || a.outcome === 'cancelled' ? '' : (a.why || a.outcome);
         return '<li><span data-ts="' + Number(a.at) + '">' + esc(relTime(a.at)) + '</span> — ' + esc(ended) + ' · ' + esc(bits.join(' · ')) + (code ? ' <span class="attempt-code">' + esc(code) + '</span>' : '') + '</li>';
       }).join('') + '</ul></details>';
