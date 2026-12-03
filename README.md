@@ -12,7 +12,7 @@ Claude artifact: one web page, opened inside Claude.
 > [One source of truth](#one-source-of-truth).
 
 **Live tool:** [The Scriptorium](https://claude.ai/artifact/FraE4AkPkEJNUrsuoABCRp),
-version 1.8.3, published 2026-12-02. Version 1.9.0 is in this repository and not yet published. It opens for members of the Through the Word organization on
+version 1.9.0, published 2026-12-03. It opens for members of the Through the Word organization on
 Claude. This is the one published copy; see [Publishing](#publishing).
 
 ---
@@ -494,6 +494,7 @@ was published from. `git show v1.0.0:dist/index.html` gets you back to it.
 
 | Tag | What it is |
 |---|---|
+| `v1.9.0` | The delete control on a guide is a trash can that asks first. Deleted guides and books, and a cleared book, wait three days in Recently deleted with Put back. The front page groups books under Old Testament, New Testament and Other. Published 2026-12-03. |
 | `v1.8.3` | Every try sends the written script assigned to the guide: the lighter retry of 1.8.1 and 1.8.2 is gone. The card of an edited guide says plainly when its edit ran without the script assigned now. |
 | `v1.8.2` | The edit pass moves from the quick model to the balanced one, because the quick one ran out of its time on about half the guides. The lighter retry now survives a stopped try. |
 | `v1.8.1` | Every edit call asks Claude for the least thinking, so fewer calls run out of time and come back empty. After a call that returned nothing, the next try goes without the written script, and says so. |

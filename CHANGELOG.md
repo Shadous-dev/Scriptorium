@@ -4,7 +4,7 @@
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (4.5). None of this calls Claude. The artifact's connector list does not change.
 
-Not yet published.
+Published 2026-12-03.
 
 What happened
 - On 2026-12-03 an approved guide (Galatians 1) was deleted from its book by one click on the control at the right of its card, and its saved transcripts went with it. The control was a minus sign, sat just above **Approve as Final**, and acted at once with no question. Nothing else in the page deletes a single guide, and approving a guide never hides or removes it.
