@@ -151,6 +151,13 @@ away, and an interrupted run costs at most the guides in flight. A call that
 fails part-way does not lose what had already arrived (4.13), and a redo that
 fails leaves a guide that was already Edited or Final as it was.
 
+Deleting a guide is real and cannot be undone: its transcripts and caption
+files are deleted for the whole team. So the delete control on a card, a
+trash can, never acts on one click. It asks "Are you sure you want to delete
+this?", names the guide and what will be lost, and deletes only on Yes. A
+card that holds nothing at all is removed without asking, and a guide whose
+edit is still running cannot be deleted until it finishes or is stopped.
+
 **4.6 Nothing is paid for twice.**
 The only thing in this tool that spends usage is the edit call. One guide is
 one call. The page never asks Claude to do what it can do itself (stripping
