@@ -42,5 +42,9 @@ jobs:
         run: node test/export.test.js
       - name: Every guide says whether a written script was used
         run: node test/script-status.test.js
+      - name: Deleted guides and books wait three days and can be put back
+        run: node test/recently-deleted.test.js
+      - name: The front page's Testament folders
+        run: node test/library-shelves.test.js
       - name: A book's files go to one Google Drive folder
         run: node test/drive-folder.test.js

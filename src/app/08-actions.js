@@ -16,24 +16,107 @@
     if (nameEl) { try { nameEl.focus(); nameEl.scrollIntoView({ block: 'center' }); } catch (e) {} }
   }
 
+  /* ---- Deleting a guide (SOURCE-OF-TRUTH 4.5) ----
+     The trash can on a card never acts on one click: it asks, naming the guide and what it holds. On Yes the
+     guide leaves the book and goes to that book's Recently deleted, with its transcripts, captions and approval
+     exactly as they were. For three days Put back returns it to its place. After that it is deleted for good,
+     the next time someone opens the book. A card that holds nothing is removed at once. A guide whose edit is
+     still running is not deleted at all: the answer on its way would have nowhere to land. ---- */
+
+  var TRASH_DAYS = 3, TRASH_MS = TRASH_DAYS * 24 * 60 * 60 * 1000;
+  var trashOpen = false;             // whether a book's Recently deleted list is unfolded
+  function trashExpired(at, now) { at = Number(at) || 0; return at > 0 && (now || Date.now()) - at >= TRASH_MS; }
+  // How long a deleted thing has left, in words.
+  function trashLeft(at, now) {
+    var ms = (Number(at) || 0) + TRASH_MS - (now || Date.now()), hours = Math.ceil(ms / 3600000);
+    if (hours <= 1) return 'less than an hour left';
+    if (hours < 24) return hours + ' hours left';
+    var days = Math.ceil(hours / 24);
+    return days + ' day' + plural(days) + ' left';
+  }
+  function guideHolds(s) { return !!(s && (String(s.name || '').trim() || String(s.raw || '').trim() || s.corrected || String(s.captions || '').trim())); }
+  function guideStage(s) { return isFinal(s) ? 'approved Final Transcript' : s.status === 'edited' && s.corrected ? 'Edited Transcript' : String(s.raw || '').trim() ? '1st Draft Transcript' : ''; }
+  function askRemoveSection(id) {
+    syncFieldsFromDom();
+    var s = findSection(id);
+    if (!s) return;
+    if (s.status === 'editing') { showFlash('“' + (s.name || 'This guide') + '” is being edited. Let it finish, or stop the edit, before deleting it.'); return; }
+    if (!guideHolds(s)) { removeSection(id); return; }
+    var stage = guideStage(s), has = (stage ? 'its ' + stage : 'everything on its card') + (String(s.captions || '').trim() ? ' and its caption files' : '');
+    openConfirm({
+      title: 'Are you sure you want to delete this?',
+      body: '“' + (s.name || 'Untitled guide') + '” will be taken out of this book for everyone on the team, with ' + has + '. It stays in Recently deleted, at the bottom of this book, for ' + TRASH_DAYS + ' days, and can be put back until then. After that it is gone for good.',
+      warn: '',
+      cancelLabel: 'No, keep it',
+      confirmLabel: 'Yes, delete it',
+      onConfirm: function () { closeConfirm(); removeSection(id); }
+    });
+  }
   function removeSection(id) {
     syncFieldsFromDom();
     var victim = findSection(id);
+    if (!victim || victim.status === 'editing') return;
+    var at = state.sections.indexOf(victim), kept = guideHolds(victim);
     state.sections = state.sections.filter(function (s) { return s.id !== id; });
     var replacement = null;
     if (!state.sections.length) { replacement = newSection(); state.sections.push(replacement); }
     touchBook();
     delete collapsed[id]; persistCollapsed(); delete writtenPick[id];
-    paint();
-    if (dbApi) {
-      scriptRef(bookId, id).delete().catch(function () {
-        showFlash('“' + ((victim && victim.name) || 'That guide') + '” was removed from view but could not be deleted from storage — it may reappear when you reload. Try removing it again then.');
-      });
-    }
-    if (dbApi) captionRef(bookId, id).delete().catch(function () {});
     delete captionOpen[id]; delete captionMemo[id];
+    if (kept) {
+      // Kept whole. Only the time it was deleted, and where it sat, are added. Its captions are not touched.
+      victim.removedAt = Date.now(); victim.removedFrom = at;
+      state.removed = [victim].concat(state.removed || []);
+      trashOpen = true;
+      flash = '“' + (victim.name || 'The guide') + '” was moved to Recently deleted, at the bottom of this book. Put back returns it, for the next ' + TRASH_DAYS + ' days.';
+    }
+    paint();
+    if (kept) saveSection(id);
+    else if (dbApi) {
+      // A card that held nothing: there is nothing to keep.
+      scriptRef(bookId, id).delete().catch(function () {});
+      captionRef(bookId, id).delete().catch(function () {});
+    }
     if (replacement) saveSection(replacement.id);
     saveMeta();
+  }
+  // Returns a deleted guide to the place it was taken from, as it was.
+  function restoreSection(id) {
+    syncFieldsFromDom();
+    var s = findRemoved(id);
+    if (!s) return;
+    if (trashExpired(s.removedAt)) { showFlash('“' + (s.name || 'That guide') + '” was deleted more than ' + TRASH_DAYS + ' days ago and can no longer be put back.'); return; }
+    state.removed = (state.removed || []).filter(function (x) { return x.id !== id; });
+    // A book left with one empty card after its last guide was deleted: that card makes way.
+    var lone = state.sections.length === 1 && !guideHolds(state.sections[0]) && state.sections[0].status !== 'editing' ? state.sections[0] : null;
+    if (lone) { state.sections = []; if (dbApi) { scriptRef(bookId, lone.id).delete().catch(function () {}); captionRef(bookId, lone.id).delete().catch(function () {}); } }
+    var at = Math.max(0, Math.min(Number(s.removedFrom) || 0, state.sections.length));
+    s.removedAt = 0; s.removedFrom = 0;
+    state.sections.splice(at, 0, s);
+    touchBook();
+    flash = '“' + (s.name || 'The guide') + '” is back in the book, as it was.';
+    paint();
+    saveSection(id).then(saveMeta);
+  }
+  // Deleted guides whose three days are up are deleted for good. Called once a book has been opened.
+  function purgeGuides(book, ids) {
+    if (!dbApi || !ids || !ids.length) return Promise.resolve();
+    return ids.reduce(function (chain, id) {
+      return chain.then(function () { return scriptRef(book, id).delete().catch(function () {}); }).then(function () { return captionRef(book, id).delete().catch(function () {}); });
+    }, Promise.resolve());
+  }
+  function renderRemovedGuides() {
+    var list = (state.removed || []).filter(function (s) { return !trashExpired(s.removedAt); });
+    if (!list.length) return '';
+    return '<details class="trash-box" data-fold="trash-guides"' + (trashOpen ? ' open' : '') + '><summary>' + TRASH_ICON + ' Recently deleted <span class="gloss-count">' + list.length + '</span></summary>' +
+      '<p class="hint">Guides deleted from this book in the last ' + TRASH_DAYS + ' days, kept exactly as they were: transcripts, captions and approval. Put back returns a guide to its place. After ' + TRASH_DAYS + ' days a guide here is deleted for good. Nothing here goes into a Google Doc or a download.</p>' +
+      '<div class="gloss-list">' + list.map(function (s) {
+        var bits = [guideStage(s) || 'no transcript'];
+        if (String(s.captions || '').trim()) bits.push('with captions');
+        bits.push('deleted ' + relTime(s.removedAt), trashLeft(s.removedAt));
+        return '<div class="gloss-row"><span class="gloss-main"><span class="gloss-term">' + esc(s.name || 'Untitled guide') + '</span><span class="gloss-meta">' + esc(bits.join(' · ')) + '</span></span>' +
+          '<button type="button" class="btn btn-sm" data-action="restore-section" data-id="' + escAttr(s.id) + '">Put back</button></div>';
+      }).join('') + '</div></details>';
   }
 
   function toggleCollapse(id) { if (collapsed[id]) delete collapsed[id]; else collapsed[id] = true; persistCollapsed(); paint(); }

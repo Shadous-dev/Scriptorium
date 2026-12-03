@@ -58,6 +58,7 @@
              status: out ? (was.status || 'draft') : (s.status || 'draft'), error: (out ? was.error : s.error) || '', editedAt: s.editedAt || 0, descriptId: s.descriptId || '', descriptName: s.descriptName || '',
              suggested: s.suggested || [], misquotes: s.misquotes || [],
              approvedAt: Number(s.approvedAt) || 0, writtenId: s.writtenId || '',
+             removedAt: Number(s.removedAt) || 0, removedFrom: Number(s.removedFrom) || 0,       // 4.5: when it was deleted, and where it sat
              writtenUsed: s.writtenUsed ? { id: String(s.writtenUsed.id || ''), title: String(s.writtenUsed.title || '') } : null,
              attempts: (s.attempts || []).slice(-ATTEMPTS_MAX), unread: (s.unread || []).slice(0, UNREADABLE_MAX),
              partial: s.partial ? { key: String(s.partial.key || ''), at: Number(s.partial.at) || 0, of: Number(s.partial.of) || 0, part: Number(s.partial.part) || 1,
@@ -104,6 +105,7 @@
              status: STATUSES.hasOwnProperty(d.status) ? d.status : 'draft', error: d.error ? String(d.error) : null, editedAt: Number(d.editedAt) || null, descriptId: String(d.descriptId || ''), descriptName: String(d.descriptName || ''),
              suggested: flatRows(d.suggested), misquotes: flatRows(d.misquotes),
              approvedAt: Number(d.approvedAt) || 0, writtenId: String(d.writtenId || ''),
+             removedAt: Number(d.removedAt) || 0, removedFrom: Number(d.removedFrom) || 0,
              writtenUsed: (d.writtenUsed && d.writtenUsed.id) ? { id: String(d.writtenUsed.id), title: String(d.writtenUsed.title || '') } : null,
              attempts: attemptRows(d.attempts), partial: partialFromDoc(d.partial),
              unread: flatRows(d.unread).slice(0, UNREADABLE_MAX).map(function (r) { return { text: String(r.text || '').slice(0, UNREADABLE_CHARS) }; }) };
@@ -191,7 +193,7 @@
   }
   function saveSection(id, book) {
     book = book || bookId;
-    var s = findSection(id);
+    var s = findSection(id) || findRemoved(id);         // a deleted guide is still saved whole while it waits (4.5)
     if (!dbApi || !s || !book || book !== bookId) return Promise.resolve();
     var doc = sectionToDoc(s), big = tooLarge(doc, '“' + (s.name || 'A guide') + '”');
     if (big) return trackSave('s:' + id, Promise.reject(big));
@@ -280,16 +282,23 @@
     var link = meta.lastDoc ? safeLink(meta.lastDoc.url) : '';
     state.lastDoc = link ? { url: link, at: Number(meta.lastDoc.at) || 0, kind: String(meta.lastDoc.kind || 'doc') } : null;
     var order = Array.isArray(meta.order) ? meta.order : [];
-    var rebuilt = [];
-    order.forEach(function (id) { if (byId[id]) rebuilt.push(docToSection(id, byId[id], captionsById[id])); });
+    var rebuilt = [], gone = [], expired = [], now = Date.now();
+    // 4.5: a deleted guide is kept in storage with the time it was deleted. It is never shown in the book,
+    // wherever the order list has it. Within three days it is listed under Recently deleted; after that it is
+    // named in state.expired, and deleted for good once the book is open.
+    function isRemoved(d) { return Number(d && d.removedAt) > 0; }
+    order.forEach(function (id) { if (byId[id] && !isRemoved(byId[id])) rebuilt.push(docToSection(id, byId[id], captionsById[id])); });
     // A guide saved but missing from the order list is kept if it holds anything: a name, a transcript, an edit.
     // That is how a guide a teammate added at the same moment is picked up. Only a wholly empty stray is dropped.
     Object.keys(byId).forEach(function (id) {
       var stray = byId[id] || {};
+      if (isRemoved(stray)) { if (trashExpired(stray.removedAt, now)) expired.push(id); else gone.push(docToSection(id, stray, captionsById[id])); return; }
       if (order.indexOf(id) === -1 && byId[id] && (String(stray.raw || '').trim() || String(stray.name || '').trim() || String(stray.corrected || '').trim())) rebuilt.push(docToSection(id, byId[id], captionsById[id]));
     });
     if (!rebuilt.length) rebuilt.push(newSection());
     state.sections = rebuilt;
+    state.removed = gone.sort(function (x, y) { return y.removedAt - x.removedAt; });
+    state.expired = expired;
     // Before each guide had its own sign-off there was one tick for the whole book, cleared whenever anything changed.
     // A book saved with that tick on was reviewed as it stood, so each of its edited guides that has never been saved
     // by this version is Final. Once a guide is saved it carries its own answer and this no longer applies to it.
@@ -318,11 +327,16 @@
 
   function loadLibrary() {
     return readAll('books').then(function (qs) {
-      library = ((qs && qs.docs) || []).map(function (d) {
+      var now = Date.now(), all = ((qs && qs.docs) || []).map(function (d) {
         var b = d.data() || {};
         return { id: d.id, title: String(b.bookTitle || ''), scripts: Number(b.scriptCount) || 0, edited: Number(b.editedCount) || 0, finals: Number(b.finalCount) || 0,
-                 at: Math.max(Number(b.touchedAt) || 0, Number(b.lastEditAt) || 0, Number(b.createdAt) || 0) };
-      }).sort(function (a, b) { return b.at - a.at; });
+                 at: Math.max(Number(b.touchedAt) || 0, Number(b.lastEditAt) || 0, Number(b.createdAt) || 0), removedAt: Number(b.deletedAt) || 0 };
+      });
+      // 4.5: a deleted book is kept, with every guide in it, for three days, and listed under Recently deleted.
+      // One whose three days are up is deleted for good here, in the background.
+      library = all.filter(function (b) { return !b.removedAt; }).sort(function (a, b) { return b.at - a.at; });
+      removedBooks = all.filter(function (b) { return b.removedAt && !trashExpired(b.removedAt, now); }).sort(function (a, b) { return b.removedAt - a.removedAt; });
+      purgeBooks(all.filter(function (b) { return trashExpired(b.removedAt, now); }).map(function (b) { return b.id; }));
     });
   }
 
@@ -374,11 +388,13 @@
       if (!res[0] || !res[0].exists) {
         return showLibrary('That book isn’t here any more — a teammate may have deleted it.');
       }
+      if (Number((res[0].data() || {}).deletedAt) > 0) return showLibrary('That book was deleted. If it was within the last ' + TRASH_DAYS + ' days it is under Recently deleted, at the bottom of this page.');
       state = defaultState();
       applyStored(res[0].data() || {}, docsById(res[1]), docsById(res[2], function (d) { return d.srt; }));
       dbApi = dbRoot;                                     // only now may anything be written
       dbStatus = 'ready'; prefSet('book', id);
       paint();
+      purgeGuides(id, state.expired); state.expired = [];  // 4.5: guides deleted more than three days ago are deleted for good
       loadWrittenIndex().then(paint);                     // the written scripts, re-read so a teammate's new one can be matched
       loadGlossary().then(paint);                         // and the glossary, so a term approved since counts in the next edit pass (4.12)
     }).catch(function (err) {
@@ -429,35 +445,77 @@
     });
   }
 
+  var removedBooks = [];             // books deleted in the last three days, kept whole (4.5): [{ id, title, scripts, removedAt }]
+  var removedBooksOpen = false;
+  var purgingBooks = {};             // books being deleted for good right now, so one is not started twice
   function askDeleteBook(id) {
     var b = library.filter(function (x) { return x.id === id; })[0];
     if (!b) return;
     openConfirm({
-      title: 'Delete “' + (b.title || 'Untitled book') + '”?',
-      body: 'This deletes the book for everyone on the team — ' + (b.scripts > 1 ? 'all ' + b.scripts + ' of its audio guides' : 'its audio guides') + ', their transcripts and their timed captions — and it can’t be undone. Written scripts are kept, and any Google Doc already created is untouched.',
+      title: 'Are you sure you want to delete this?',
+      body: '“' + (b.title || 'Untitled book') + '” will be taken off the list for everyone on the team, with ' + (b.scripts > 1 ? 'all ' + b.scripts + ' of its audio guides' : 'its audio guides') + ', their transcripts and their captions. It stays in Recently deleted, at the bottom of this page, for ' + TRASH_DAYS + ' days, and can be put back until then. After that it is gone for good. Written scripts are kept either way.',
       warn: '',
-      confirmLabel: 'Delete this book',
+      cancelLabel: 'No, keep it',
+      confirmLabel: 'Yes, delete it',
       onConfirm: function () { deleteBook(id); }
     });
   }
-  // The book's own document goes last: if anything fails part-way the book is still listed, and Delete can be run again.
+  // 4.5: the book is marked with the time it was deleted, and nothing under it is touched. update() merges that
+  // one field into the stored book, so the rest of it stays exactly as it is.
   function deleteBook(id) {
     confirmState = null; deletingBook = id; paint();
+    return bookRef(id).update({ deletedAt: Date.now() }).then(function () {
+      deletingBook = null; removedBooksOpen = true;
+      return showLibrary('The book was moved to Recently deleted, at the bottom of this page. Put back returns it, for the next ' + TRASH_DAYS + ' days.');
+    }, function (err) {
+      console.warn('Scriptorium: could not delete book', err);
+      deletingBook = null;
+      return showLibrary('That book couldn’t be deleted just now. It is still on the list, as it was.');
+    });
+  }
+  function restoreBook(id) {
+    var b = removedBooks.filter(function (x) { return x.id === id; })[0];
+    if (!b || deletingBook) return Promise.resolve();
+    if (trashExpired(b.removedAt)) return showLibrary('That book was deleted more than ' + TRASH_DAYS + ' days ago and can no longer be put back.');
+    deletingBook = id; paint();
+    return bookRef(id).update({ deletedAt: 0 }).then(function () {
+      deletingBook = null;
+      return showLibrary('“' + (b.title || 'The book') + '” is back on the list, as it was.');
+    }, function (err) {
+      console.warn('Scriptorium: could not put the book back', err);
+      deletingBook = null;
+      return showLibrary('That book couldn’t be put back just now. It is still under Recently deleted. Try again.');
+    });
+  }
+  // Deletes one book for good: every guide and caption file under it, then the book's own document last, so a
+  // run that is interrupted leaves the book marked as deleted and is simply finished the next time.
+  function eraseBook(id) {
     var base = 'books/' + id;
     return Promise.all([readAll(base + '/scripts'), readAll(base + '/captions').catch(noDocs)]).then(function (res) {
       var chain = Promise.resolve();
       Object.keys(docsById(res[0])).forEach(function (sid) { chain = chain.then(function () { return scriptRef(id, sid).delete(); }); });
       Object.keys(docsById(res[1])).forEach(function (sid) { chain = chain.then(function () { return captionRef(id, sid).delete(); }); });
       return chain.then(function () { return bookRef(id).delete(); });
-    }).then(function () {
-      deletingBook = null;
-      try { localStorage.removeItem('scriptorium.collapsed.' + id); } catch (e) {}
-      return showLibrary('Book deleted.');
-    }, function (err) {
-      console.warn('Scriptorium: could not delete book', err);
-      deletingBook = null;
-      return showLibrary('That book couldn’t be fully deleted — try Delete again.');
-    });
+    }).then(function () { try { localStorage.removeItem('scriptorium.collapsed.' + id); } catch (e) {} });
+  }
+  // Books deleted more than three days ago are deleted for good, one at a time, without holding the page up.
+  function purgeBooks(ids) {
+    if (!dbRoot) return Promise.resolve();
+    return (ids || []).filter(function (id) { return !purgingBooks[id]; }).reduce(function (chain, id) {
+      purgingBooks[id] = true;
+      return chain.then(function () { return eraseBook(id); }).catch(function (err) { console.warn('Scriptorium: could not clear out a deleted book', err); }).then(function () { delete purgingBooks[id]; });
+    }, Promise.resolve());
+  }
+  function renderRemovedBooks() {
+    var list = removedBooks.filter(function (b) { return !trashExpired(b.removedAt); });
+    if (!list.length) return '';
+    return '<details class="trash-box" data-fold="trash-books"' + (removedBooksOpen ? ' open' : '') + '><summary>' + TRASH_ICON + ' Recently deleted <span class="gloss-count">' + list.length + '</span></summary>' +
+      '<p class="hint">Books deleted in the last ' + TRASH_DAYS + ' days, kept exactly as they were, with every guide, transcript and caption file. Put back returns a book to the list. After ' + TRASH_DAYS + ' days a book here is deleted for good.</p>' +
+      '<div class="gloss-list">' + list.map(function (b) {
+        var busy = deletingBook === b.id;
+        return '<div class="gloss-row"><span class="gloss-main"><span class="gloss-term">' + esc(b.title || 'Untitled book') + '</span><span class="gloss-meta">' + esc(b.scripts + ' guide' + plural(b.scripts) + ' · deleted ' + relTime(b.removedAt) + ' · ' + trashLeft(b.removedAt)) + '</span></span>' +
+          '<button type="button" class="btn btn-sm" data-action="restore-book" data-id="' + escAttr(b.id) + '"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Putting back…' : 'Put back') + '</button></div>';
+      }).join('') + '</div></details>';
   }
 
   function initStore() {

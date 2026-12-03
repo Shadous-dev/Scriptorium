@@ -77,7 +77,7 @@ function makePage(S) {
     return { root: root, initStore: initStore, openBook: openBook, leaveBook: leaveBook, showLibrary: showLibrary, saveSection: saveSection, saveMeta: saveMeta, saveCaptions: saveCaptions, flushSaves: flushSaves,
              saveSectionSoon: saveSectionSoon, docToSection: docToSection, sectionToDoc: sectionToDoc, docsById: docsById, flatRows: flatRows, chipClass: chipClass, renderSectionSafe: renderSectionSafe, renderSection: renderSection,
              esc: esc, escAttr: escAttr, jsonBytes: jsonBytes, tameSpaces: tameSpaces, trimLineEnds: trimLineEnds, cleanWritten: cleanWritten, splitWritten: splitWritten, layoutBlocks: layoutBlocks, tabRequests: tabRequests, tabTitle: tabTitle,
-             removeSection: removeSection, deleteBook: deleteBook, isStale: isStale, needsEdit: needsEdit, isFinal: isFinal, loadWrittenIndex: loadWrittenIndex, startWrittenForm: startWrittenForm, saveWritten: saveWritten, paint: paint, clearAllScripts: clearAllScripts, saveHandEdit: saveHandEdit,
+             removeSection: removeSection, askRemoveSection: askRemoveSection, approveSection: approveSection, get confirm() { return confirmState; }, setConfirm: function (v) { confirmState = v; }, deleteBook: deleteBook, isStale: isStale, needsEdit: needsEdit, isFinal: isFinal, loadWrittenIndex: loadWrittenIndex, startWrittenForm: startWrittenForm, saveWritten: saveWritten, paint: paint, clearAllScripts: clearAllScripts, saveHandEdit: saveHandEdit,
              DOC_MAX_BYTES: DOC_MAX_BYTES, WRITTEN_MAX: WRITTEN_MAX,
              get state() { return state; }, get view() { return view; }, get bookId() { return bookId; }, get saveError() { return saveError; }, get flash() { return flash; }, get form() { return writtenForm; },
              get index() { return writtenIndex; }, get more() { return writtenMore; }, get dbStatus() { return dbStatus; }, setClearing: function (v) { clearing = v; } };
@@ -362,22 +362,6 @@ test('CAPACITY: if the store will not page, the first thousand are listed and th
   const P2 = makePage(S2);
   P2.initStore(); await settle();
   assert.strictEqual(P2.index.length, 1000); assert.strictEqual(P2.more, true);
-});
-
-test('CAPACITY: removing a guide removes both of its documents, and deleting a book removes everything under it', async () => {
-  const S = makeStore();
-  S.store.set('books/b1', bookDoc(['g1', 'g2'])); S.store.set('books/b1/scripts/g1', guideDoc()); S.store.set('books/b1/scripts/g2', guideDoc());
-  S.store.set('books/b1/captions/g1', { srt: 'x' }); S.store.set('books/b1/captions/g2', { srt: 'y' });
-  S.store.set('written/w1', { title: 'Luke 1', chars: 1, at: now, source: 'paste', sketch: [] }); S.store.set('writtenText/w1', { text: 'x' });
-  const P = makePage(S);
-  P.initStore(); await settle(); await P.openBook('b1'); await settle();
-  P.removeSection('g1'); await settle();
-  assert.ok(!S.store.has('books/b1/scripts/g1') && !S.store.has('books/b1/captions/g1'), 'the guide and its captions are both gone');
-  assert.ok(S.store.has('books/b1/scripts/g2') && S.store.has('books/b1/captions/g2'), 'the other guide is untouched');
-  assert.deepStrictEqual(S.store.get('books/b1').order, ['g2']);
-  await P.showLibrary(); await settle();
-  await P.deleteBook('b1'); await settle();
-  assert.deepStrictEqual(Array.from(S.store.keys()).sort(), ['written/w1', 'writtenText/w1'], 'nothing of the book is left, and the written scripts are not touched');
 });
 
 /* ---- The Google Doc: positions survive awkward characters ---- */

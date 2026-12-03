@@ -200,7 +200,7 @@
       (isCollapsed && sectionMeta(s) ? '<span class="section-meta">' + esc(sectionMeta(s)) + '</span>' : '') +
       scriptBadge(s) +
       '<span class="chip ' + chipClass(s) + '"' + (clock ? ' data-ts="' + Number(clock.ts) + '" data-prefix="' + escAttr(clock.prefix) + '"' : '') + '>' + esc(statusLabel(s)) + '</span>' +
-      '<button type="button" class="icon-btn" data-action="remove-section" data-id="' + id + '" aria-label="Remove this guide" title="Remove this guide">−</button>' +
+            '<button type="button" class="icon-btn icon-trash" data-action="remove-section" data-id="' + id + '" aria-label="Delete this guide" title="Delete this guide. It asks first, and a deleted guide can be put back for three days.">' + TRASH_ICON + '</button>' +
       '</div>';
     if (isCollapsed) return '<article class="section-card is-collapsed" data-section="' + id + '">' + head + '</article>';
 
@@ -332,6 +332,8 @@
     return '';
   }
 
+  // The trash can on each card. Drawn, not typed, so it looks the same on every device.
+  var TRASH_ICON = '<svg class="trash-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><path d="M2.5 4.5h11M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M4 4.5l.6 8.1a1.5 1.5 0 0 0 1.5 1.4h3.8a1.5 1.5 0 0 0 1.5-1.4l.6-8.1M6.7 7v4.5M9.3 7v4.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function renderModal() {
     if (!confirmState) return '';
     return (
@@ -341,7 +343,7 @@
       '<p class="modal-body">' + esc(confirmState.body) + '</p>' +
       (confirmState.warn ? '<p class="modal-warn">' + esc(confirmState.warn) + '</p>' : '') +
       '<div class="modal-actions">' +
-      '<button type="button" class="btn btn-ghost" data-action="confirm-cancel">Cancel</button>' +
+      '<button type="button" class="btn btn-ghost" data-action="confirm-cancel">' + esc(confirmState.cancelLabel || 'Cancel') + '</button>' +
       '<button type="button" class="btn btn-danger" data-action="confirm-ok">' + esc(confirmState.confirmLabel) + '</button>' +
       '</div></div></div>'
     );
@@ -368,6 +370,54 @@
     return notice;
   }
 
+  /* ---- The front page's folders: Old Testament, New Testament, and everything else ----
+     A book is put in its folder by its title, with nothing for anyone to set: "1-Corinthians", "titus" and
+     "Song of Solomon" are each recognised as the book of the Bible they name. A title that is not a book of
+     the Bible ("Advent w/ Luke", an untitled book) goes under Other. Inside the two Testaments the books are in
+     the Bible's own order. Which folders are open is remembered for each reader, in their own browser. ---- */
+
+  var SHELVES = [{ key: 'ot', name: 'Old Testament' }, { key: 'nt', name: 'New Testament' }, { key: 'other', name: 'Other books and plans' }];
+  var shelfOpen = prefGet('shelves', null);      // { ot, nt, other } once the reader has opened or closed one
+  // Where a book belongs: { shelf, at } with `at` its place in the Bible's order.
+  function bookShelf(title) {
+    var text = String(title || '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim(), name = bookName(text);
+    if (!name) { var found = findBook(text); if (found && found.start === 0) name = found.book; }
+    var at = name ? Object.keys(CHAPTERS).indexOf(name) : -1;
+    return at < 0 ? { shelf: 'other', at: 999 } : { shelf: at < 39 ? 'ot' : 'nt', at: at };
+  }
+  function shelvedBooks() {
+    var out = { ot: [], nt: [], other: [] };
+    library.forEach(function (b) { var where = bookShelf(b.title); out[where.shelf].push({ book: b, at: where.at }); });
+    ['ot', 'nt'].forEach(function (k) { out[k].sort(function (x, y) { return (x.at - y.at) || (y.book.at - x.book.at); }); });
+    return out;
+  }
+  // Until the reader has chosen, the folder holding the book worked on most recently is the open one.
+  function shelfIsOpen(key, shelves) {
+    if (shelfOpen && typeof shelfOpen === 'object' && typeof shelfOpen[key] === 'boolean') return shelfOpen[key];
+    var newest = library[0], home = newest ? bookShelf(newest.title).shelf : '';
+    return key === home || SHELVES.filter(function (s) { return shelves[s.key].length; }).length === 1 && shelves[key].length > 0;
+  }
+  function setShelfOpen(key, open) {
+    var shelves = shelvedBooks(), next = {};
+    SHELVES.forEach(function (s) { next[s.key] = s.key === key ? !!open : shelfIsOpen(s.key, shelves); });
+    shelfOpen = next; prefSet('shelves', next);
+  }
+  function renderShelves() {
+    var shelves = shelvedBooks();
+    return '<div class="shelves">' + SHELVES.map(function (s) {
+      var rows = shelves[s.key];
+      if (s.key === 'other' && !rows.length) return '';
+      var guides = rows.reduce(function (n, r) { return n + r.book.scripts; }, 0), finals = rows.reduce(function (n, r) { return n + r.book.finals; }, 0);
+      var bits = [rows.length + ' book' + plural(rows.length)];
+      if (rows.length) bits.push(guides + ' guide' + plural(guides), finals + ' final');
+      return '<details class="shelf" data-fold="shelf-' + s.key + '"' + (shelfIsOpen(s.key, shelves) ? ' open' : '') + '>' +
+        '<summary><span class="shelf-name">' + esc(s.name) + '</span><span class="shelf-meta">' + esc(bits.join(' · ')) + '</span></summary>' +
+        (rows.length ? '<div class="book-list">' + rows.map(function (r) { return renderBookRow(r.book); }).join('') + '</div>'
+          : '<p class="library-empty">No ' + esc(s.name) + ' books yet. A book lands here by itself when its title is a book of the ' + esc(s.name) + '.</p>') +
+        '</details>';
+    }).join('') + '</div>';
+  }
+
   function renderBookRow(b) {
     var busy = deletingBook === b.id;
     var bits = [b.scripts + ' guide' + plural(b.scripts)];
@@ -376,7 +426,7 @@
     return '<article class="book-row' + (busy ? ' is-busy' : '') + '">' +
       '<button type="button" class="book-open" data-action="open-book" data-id="' + escAttr(b.id) + '"' + (busy ? ' disabled' : '') + '>' +
       '<span class="book-name' + (b.title ? '' : ' is-untitled') + '">' + esc(b.title || 'Untitled book') + '</span>' +
-      '<span class="book-meta">' + esc(busy ? 'Deleting…' : bits.join(' · ')) + '</span></button>' +
+      '<span class="book-meta">' + esc(busy ? 'Moving…' : bits.join(' · ')) + '</span></button>' +
       '<button type="button" class="link-btn book-delete" data-action="delete-book" data-id="' + escAttr(b.id) + '"' + (busy ? ' disabled' : '') + '>Delete</button>' +
       '</article>';
   }
@@ -399,8 +449,9 @@
       '<p class="status-line">' + (loading ? 'Loading the team’s books…' : library.length + ' book' + plural(library.length)) + '</p>' +
       '</div>' +
       (loading ? renderSkeleton() :
-        library.length ? '<div class="book-list">' + library.map(renderBookRow).join('') + '</div>' :
+        library.length ? renderShelves() :
         '<p class="library-empty">No books yet. Start one with <strong>+ New Book</strong> — everyone on the team will see it here.</p>') +
+      (loading ? '' : renderRemovedBooks()) +
       versionLine() +
       '</div>' + renderModal()
     );
@@ -474,6 +525,7 @@
         renderScriptSummary() +
         renderOverview() +
         '<div class="sections">' + state.sections.map(renderSectionSafe).join('') + '</div>' +
+        renderRemovedGuides() +
         '<footer class="conclude-bar">' +
         '<p class="approve-prompt">Turn the Final Transcripts into a Google Doc</p>' +
         '<p class="hint conclude-note">' + (finalCount

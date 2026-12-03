@@ -12,7 +12,7 @@ Claude artifact: one web page, opened inside Claude.
 > [One source of truth](#one-source-of-truth).
 
 **Live tool:** [The Scriptorium](https://claude.ai/artifact/FraE4AkPkEJNUrsuoABCRp),
-version 1.8.3, published 2026-12-02. It opens for members of the Through the Word organization on
+version 1.9.0, published 2026-12-03. It opens for members of the Through the Word organization on
 Claude. This is the one published copy; see [Publishing](#publishing).
 
 ---
@@ -209,6 +209,16 @@ handed to the edit pass with each later guide. None of it calls Claude.
 - **Two guides are edited at a time, at most.** Claude runs only a couple of
   calls at once for one person, so asking for more only makes a queue.
 
+- **Deleted guides and books wait three days.** The trash can on a guide's
+  card, **Delete** on a book and **Clear All** each ask first, and what they
+  delete goes to **Recently deleted** (at the bottom of the book, or of the
+  front page) with everything it held. **Put back** returns it. After three
+  days it is deleted for good, the next time someone opens that book or the
+  front page. Three days are counted on the clock of whoever opens the page.
+- **The front page's folders sort themselves.** A book lands under Old
+  Testament or New Testament when its title is a book of the Bible, however
+  it is typed ("1-Corinthians", "titus"), and under Other books and plans
+  when it is not. To move a book, change its title.
 - **Books are shared, not live.** Everyone sees the same books, but a book is
   read when you open it. If two people type in the same guide at the same
   time, the last save wins. Different guides in the same book are safe.
@@ -385,6 +395,8 @@ test/
   many-files.test.js       checks each kind of file and bringing in many at once
   export.test.js           checks the PDF and web-page downloads: every word in order, and a well-formed PDF
   script-status.test.js    checks the badge and count that say whether a written script was used (4.9)
+  recently-deleted.test.js checks the trash can's question, Recently deleted, Put back and the three days (4.5)
+  library-shelves.test.js  checks the front page's Old Testament, New Testament and Other folders
   drive-folder.test.js     checks sending a book's files to one Google Drive folder (4.11)
   descript-names.test.js   checks that guides pulled earlier can take their Descript names back, and nothing else changes (6)
   edit-run.test.js         checks the edit pass: one call per guide, what arrived is kept, one queue, Stop, the record of each try (4.5, 4.6, 4.13)
@@ -421,6 +433,8 @@ node test/glossary.test.js    # check the glossary (4.12)
 node test/many-files.test.js  # check each kind of file, and many at once
 node test/export.test.js      # check the PDF and web-page downloads
 node test/script-status.test.js  # check the written-script badge and count
+node test/recently-deleted.test.js  # check deleting, Recently deleted and Put back
+node test/library-shelves.test.js   # check the front page's folders
 node test/drive-folder.test.js   # check sending to one Google Drive folder
 node test/descript-names.test.js # check taking Descript names back on guides pulled earlier
 node test/edit-run.test.js       # check the edit pass: one call, what arrived is kept, one queue
@@ -480,6 +494,7 @@ was published from. `git show v1.0.0:dist/index.html` gets you back to it.
 
 | Tag | What it is |
 |---|---|
+| `v1.9.0` | The delete control on a guide is a trash can that asks first. Deleted guides and books, and a cleared book, wait three days in Recently deleted with Put back. The front page groups books under Old Testament, New Testament and Other. Published 2026-12-03. |
 | `v1.8.3` | Every try sends the written script assigned to the guide: the lighter retry of 1.8.1 and 1.8.2 is gone. The card of an edited guide says plainly when its edit ran without the script assigned now. |
 | `v1.8.2` | The edit pass moves from the quick model to the balanced one, because the quick one ran out of its time on about half the guides. The lighter retry now survives a stopped try. |
 | `v1.8.1` | Every edit call asks Claude for the least thinking, so fewer calls run out of time and come back empty. After a call that returned nothing, the next try goes without the written script, and says so. |

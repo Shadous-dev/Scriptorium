@@ -1,6 +1,6 @@
 /* 01-state.js — App root element and the in-memory state shape. */
   var root = document.getElementById('app-root');
-  var VERSION = '1.8.3';       // shown at the foot of the page; matches the git tag it was published from
+  var VERSION = '1.9.0';       // shown at the foot of the page; matches the git tag it was published from
 
   /* ==================================================================
      State
@@ -15,7 +15,7 @@
              writtenId: '', writtenUsed: null };              // the written script chosen by hand ('' = let the page match one, 'none' = use none); what the last edit pass used
   }
   function defaultState() {
-    return { bookTitle: '', wordsToSearchFor: '', sections: [newSectionRaw('s1')],
+    return { bookTitle: '', wordsToSearchFor: '', sections: [newSectionRaw('s1')], removed: [],       // removed: guides deleted in the last three days, kept whole (4.5)
              nextId: 2, lastEditAt: null, lastPass: null, approved: false, docResult: null, lastDoc: null, createdAt: 0, touchedAt: 0 };
   }
   function loadSeed() {
@@ -36,4 +36,5 @@
   function uid() { return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function newSection() { return newSectionRaw(uid()); }
   function findSection(id) { return state.sections.filter(function (x) { return x.id === id; })[0]; }
+  function findRemoved(id) { return (state.removed || []).filter(function (x) { return x.id === id; })[0]; }
 
