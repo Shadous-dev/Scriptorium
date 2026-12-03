@@ -364,22 +364,6 @@ test('CAPACITY: if the store will not page, the first thousand are listed and th
   assert.strictEqual(P2.index.length, 1000); assert.strictEqual(P2.more, true);
 });
 
-test('CAPACITY: removing a guide removes both of its documents, and deleting a book removes everything under it', async () => {
-  const S = makeStore();
-  S.store.set('books/b1', bookDoc(['g1', 'g2'])); S.store.set('books/b1/scripts/g1', guideDoc()); S.store.set('books/b1/scripts/g2', guideDoc());
-  S.store.set('books/b1/captions/g1', { srt: 'x' }); S.store.set('books/b1/captions/g2', { srt: 'y' });
-  S.store.set('written/w1', { title: 'Luke 1', chars: 1, at: now, source: 'paste', sketch: [] }); S.store.set('writtenText/w1', { text: 'x' });
-  const P = makePage(S);
-  P.initStore(); await settle(); await P.openBook('b1'); await settle();
-  P.removeSection('g1'); await settle();
-  assert.ok(!S.store.has('books/b1/scripts/g1') && !S.store.has('books/b1/captions/g1'), 'the guide and its captions are both gone');
-  assert.ok(S.store.has('books/b1/scripts/g2') && S.store.has('books/b1/captions/g2'), 'the other guide is untouched');
-  assert.deepStrictEqual(S.store.get('books/b1').order, ['g2']);
-  await P.showLibrary(); await settle();
-  await P.deleteBook('b1'); await settle();
-  assert.deepStrictEqual(Array.from(S.store.keys()).sort(), ['written/w1', 'writtenText/w1'], 'nothing of the book is left, and the written scripts are not touched');
-});
-
 /* ---- The Google Doc: positions survive awkward characters ---- */
 
 test('a tab\'s positions still point at the right words when the text holds characters Google drops', () => {
@@ -409,59 +393,6 @@ test('a heading that quotes a verse is not the start of a new written script', (
   const one = 'Welcome back, my friends. Today we look at how the whole of Scripture leans on these two verses and why they matter.';
   assert.strictEqual(P.splitWritten('## John 3:16\n\n' + one + '\n\n## Romans 8:28\n\n' + one, 'Jones sermon notes').length, 1);
   assert.strictEqual(P.splitWritten('## John 3\n\n' + one + '\n\n## Romans 8\n\n' + one, 'Jones scripts').length, 2, 'chapter headings still are');
-});
-
-/* ---- 4.5: a guide is not deleted by one stray click ---- */
-
-test('4.5: the trash can asks "Are you sure you want to delete this?" and deletes nothing until the answer is yes', async () => {
-  const P = await openWith({ g1: guideDoc({ name: 'Galatians 1' }), g2: guideDoc({ name: 'Galatians 2' }) });
-  P.S.store.set('books/b1/captions/g1', { srt: '1\n00:00:00,000 --> 00:00:01,000\nhello\n' });
-  P.approveSection('g1'); await settle();
-  assert.ok(P.isFinal(P.state.sections[0]), 'approved, and still in the book: approving hides nothing');
-  assert.strictEqual(P.state.sections.length, 2);
-  P.askRemoveSection('g1'); await settle();
-  assert.strictEqual(P.state.sections.length, 2, 'asking deletes nothing');
-  assert.ok(P.S.store.has('books/b1/scripts/g1'), 'and nothing in storage');
-  assert.strictEqual(P.confirm.title, 'Are you sure you want to delete this?');
-  assert.ok(/“Galatians 1” will be deleted from this book for everyone on the team, with its approved Final Transcript\. This cannot be undone\./.test(P.confirm.body), P.confirm.body);
-  const html = P.root.innerHTML;
-  assert.ok(/>No, keep it<\/button>/.test(html) && />Yes, delete it<\/button>/.test(html), 'yes or no, in words');
-  // No: the question goes away and the guide is exactly as it was.
-  const before = JSON.stringify(P.S.store.get('books/b1/scripts/g1'));
-  P.confirm.onConfirm = P.confirm.onConfirm;                     // (the No button only closes the question)
-  P.setConfirm(null); P.paint(); await settle();
-  assert.ok(P.state.sections.length === 2 && JSON.stringify(P.S.store.get('books/b1/scripts/g1')) === before && P.S.ctl.deletes.length === 0);
-  // Yes: it is deleted.
-  P.askRemoveSection('g1'); await settle();
-  P.confirm.onConfirm(); await settle();
-  assert.deepStrictEqual(P.state.sections.map((s) => s.id), ['g2']);
-  assert.ok(!P.S.store.has('books/b1/scripts/g1') && !P.S.store.has('books/b1/captions/g1'));
-  assert.strictEqual(P.confirm, null, 'and the question is gone');
-  assert.deepStrictEqual(P.S.store.get('books/b1').order, ['g2']);
-});
-
-test('4.5: the question says what the guide holds; an empty card needs no question; a guide being edited cannot be deleted', async () => {
-  const empty = { name: '', raw: '', corrected: '', status: 'draft', editedFromRaw: '', hasEditedFrom: false };
-  const P = await openWith({ g1: guideDoc(empty), g2: guideDoc({ name: 'Galatians 2' }), g3: guideDoc({ name: 'Galatians 3', corrected: '', status: 'draft', editedFromRaw: '', hasEditedFrom: false }), g4: guideDoc(Object.assign({}, empty, { name: 'Only a name' })) });
-  P.askRemoveSection('g1'); await settle();
-  assert.strictEqual(P.confirm, null, 'nothing to lose, so nothing to ask');
-  assert.deepStrictEqual(P.state.sections.map((s) => s.id), ['g2', 'g3', 'g4']);
-  P.askRemoveSection('g2'); assert.ok(/with its Edited Transcript\./.test(P.confirm.body)); P.setConfirm(null);
-  P.askRemoveSection('g3'); assert.ok(/with its 1st Draft Transcript\./.test(P.confirm.body)); P.setConfirm(null);
-  P.askRemoveSection('g4'); assert.ok(/“Only a name” will be deleted/.test(P.confirm.body) && /everything on its card/.test(P.confirm.body)); P.setConfirm(null);
-  P.state.sections[0].status = 'editing';
-  P.askRemoveSection('g2'); await settle();
-  assert.ok(P.confirm === null && /is being edited/.test(P.flash) && P.state.sections.length === 3 && P.S.store.has('books/b1/scripts/g2'));
-});
-
-test('4.5: the control is a trash can that says what it does, and a guide\'s name in the question is shown as text', async () => {
-  const P = await openWith({ g1: guideDoc({ name: '<img src=x onerror=alert(1)>' }) });
-  let html = P.root.innerHTML;
-  assert.ok(/<button type="button" class="icon-btn icon-trash" data-action="remove-section" data-id="g1" aria-label="Delete this guide" title="Delete this guide \(asks first\)"><svg class="trash-icon"/.test(html));
-  assert.ok(!/data-action="remove-section"[^>]*>−</.test(html), 'no longer a minus sign, which read as "fold this away"');
-  P.askRemoveSection('g1'); await settle();
-  html = P.root.innerHTML;
-  assert.ok(!/<img\b/i.test(html) && /&lt;img src=x onerror=alert\(1\)&gt;/.test(html));
 });
 
 (async () => {

@@ -15,6 +15,8 @@
     if (action === 'new-book') { createBook(); return; }
     if (action === 'open-book') { openBook(id); return; }
     if (action === 'delete-book') { askDeleteBook(id); return; }
+    if (action === 'restore-book') { restoreBook(id); return; }
+    if (action === 'restore-section') { restoreSection(id); return; }
     if (action === 'go-library') { if (view === 'written' || view === 'glossary') { glossView = null; writtenFiles = null; showLibrary(); } else leaveBook(); return; }
     if (action === 'go-glossary') { openGlossary(); return; }
     if (action === 'gloss-approve') { approveTerms(); return; }
@@ -168,6 +170,10 @@
   root.addEventListener('toggle', function (e) {
     // The folded list of names on the Glossary page stays as the reader left it when the lists are drawn again.
     if (e.target && e.target.dataset && e.target.dataset.glossFold && glossView) { glossView.namesOpen = !!e.target.open; return; }
+    var fold = e.target && e.target.dataset && e.target.dataset.fold;
+    if (fold === 'trash-guides') { trashOpen = !!e.target.open; return; }
+    if (fold && fold.indexOf('shelf-') === 0) { setShelfOpen(fold.slice(6), e.target.open); return; }
+    if (fold === 'trash-books') { removedBooksOpen = !!e.target.open; return; }
     var id = e.target && e.target.dataset && e.target.dataset.captionFold;
     if (id) captionOpen[id] = !!e.target.open;
   }, true);

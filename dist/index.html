@@ -427,13 +427,33 @@ details.gloss-section > * + * { margin-top: 10px; }
 /* The delete control on a card is a trash can, and it asks before it deletes (4.5). */
 .icon-trash { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 .icon-trash .trash-icon { display: block; pointer-events: none; }
+
+/* Recently deleted: guides and books wait here for three days, kept whole (4.5). */
+.trash-box { border: 1px dashed var(--line-strong); border-radius: 6px; padding: 12px 16px; }
+.trash-box > summary { cursor: pointer; font: 600 14px var(--font-body); color: var(--ink-soft); }
+.trash-box > summary .trash-icon { display: inline-block; vertical-align: -2px; margin: 0 2px 0 4px; }
+.trash-box > * + * { margin-top: 10px; }
+.trash-box .hint { margin-bottom: 0; font-size: 13px; color: var(--ink-soft); max-width: 72ch; }
+.trash-box .gloss-row { align-items: center; }
+
+/* The front page's folders: Old Testament, New Testament, Other. */
+.shelves { display: flex; flex-direction: column; gap: 14px; }
+.shelf { border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.shelf > summary { cursor: pointer; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 12px 16px; list-style: none; }
+.shelf > summary::-webkit-details-marker { display: none; }
+.shelf > summary::before { content: "▸"; color: var(--ink-soft); font-size: 14px; width: 12px; }
+.shelf[open] > summary::before { content: "▾"; }
+.shelf > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.shelf-name { font: 600 16px var(--font-body); color: var(--ink); }
+.shelf-meta { font-size: 12.5px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.shelf > .book-list, .shelf > .library-empty { margin: 0 12px 12px; }
 </style>
 <div id="app-root"></div>
 <script type="application/json" id="seed-state">{"bookTitle":"","wordsToSearchFor":"","sections":[{"id":"s1","name":"","raw":"","corrected":"","editedFromRaw":null,"summary":"","changeCount":0,"misheard":[],"nonsensical":[],"status":"draft","error":null,"editedAt":null,"captions":""}],"nextId":2,"overview":"","lastEditAt":null,"approved":false,"docResult":null}</script>
 <script id="app-script">
 (function () {
   var root = document.getElementById('app-root');
-  var VERSION = '1.8.4';       // shown at the foot of the page; matches the git tag it was published from
+  var VERSION = '1.9.0';       // shown at the foot of the page; matches the git tag it was published from
 
   /* ==================================================================
      State
@@ -448,7 +468,7 @@ details.gloss-section > * + * { margin-top: 10px; }
              writtenId: '', writtenUsed: null };              // the written script chosen by hand ('' = let the page match one, 'none' = use none); what the last edit pass used
   }
   function defaultState() {
-    return { bookTitle: '', wordsToSearchFor: '', sections: [newSectionRaw('s1')],
+    return { bookTitle: '', wordsToSearchFor: '', sections: [newSectionRaw('s1')], removed: [],       // removed: guides deleted in the last three days, kept whole (4.5)
              nextId: 2, lastEditAt: null, lastPass: null, approved: false, docResult: null, lastDoc: null, createdAt: 0, touchedAt: 0 };
   }
   function loadSeed() {
@@ -469,6 +489,7 @@ details.gloss-section > * + * { margin-top: 10px; }
   function uid() { return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function newSection() { return newSectionRaw(uid()); }
   function findSection(id) { return state.sections.filter(function (x) { return x.id === id; })[0]; }
+  function findRemoved(id) { return (state.removed || []).filter(function (x) { return x.id === id; })[0]; }
 
   /* ==================================================================
      Small helpers
@@ -965,7 +986,7 @@ details.gloss-section > * + * { margin-top: 10px; }
       (isCollapsed && sectionMeta(s) ? '<span class="section-meta">' + esc(sectionMeta(s)) + '</span>' : '') +
       scriptBadge(s) +
       '<span class="chip ' + chipClass(s) + '"' + (clock ? ' data-ts="' + Number(clock.ts) + '" data-prefix="' + escAttr(clock.prefix) + '"' : '') + '>' + esc(statusLabel(s)) + '</span>' +
-            '<button type="button" class="icon-btn icon-trash" data-action="remove-section" data-id="' + id + '" aria-label="Delete this guide" title="Delete this guide (asks first)">' + TRASH_ICON + '</button>' +
+            '<button type="button" class="icon-btn icon-trash" data-action="remove-section" data-id="' + id + '" aria-label="Delete this guide" title="Delete this guide. It asks first, and a deleted guide can be put back for three days.">' + TRASH_ICON + '</button>' +
       '</div>';
     if (isCollapsed) return '<article class="section-card is-collapsed" data-section="' + id + '">' + head + '</article>';
 
@@ -1135,6 +1156,54 @@ details.gloss-section > * + * { margin-top: 10px; }
     return notice;
   }
 
+  /* ---- The front page's folders: Old Testament, New Testament, and everything else ----
+     A book is put in its folder by its title, with nothing for anyone to set: "1-Corinthians", "titus" and
+     "Song of Solomon" are each recognised as the book of the Bible they name. A title that is not a book of
+     the Bible ("Advent w/ Luke", an untitled book) goes under Other. Inside the two Testaments the books are in
+     the Bible's own order. Which folders are open is remembered for each reader, in their own browser. ---- */
+
+  var SHELVES = [{ key: 'ot', name: 'Old Testament' }, { key: 'nt', name: 'New Testament' }, { key: 'other', name: 'Other books and plans' }];
+  var shelfOpen = prefGet('shelves', null);      // { ot, nt, other } once the reader has opened or closed one
+  // Where a book belongs: { shelf, at } with `at` its place in the Bible's order.
+  function bookShelf(title) {
+    var text = String(title || '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim(), name = bookName(text);
+    if (!name) { var found = findBook(text); if (found && found.start === 0) name = found.book; }
+    var at = name ? Object.keys(CHAPTERS).indexOf(name) : -1;
+    return at < 0 ? { shelf: 'other', at: 999 } : { shelf: at < 39 ? 'ot' : 'nt', at: at };
+  }
+  function shelvedBooks() {
+    var out = { ot: [], nt: [], other: [] };
+    library.forEach(function (b) { var where = bookShelf(b.title); out[where.shelf].push({ book: b, at: where.at }); });
+    ['ot', 'nt'].forEach(function (k) { out[k].sort(function (x, y) { return (x.at - y.at) || (y.book.at - x.book.at); }); });
+    return out;
+  }
+  // Until the reader has chosen, the folder holding the book worked on most recently is the open one.
+  function shelfIsOpen(key, shelves) {
+    if (shelfOpen && typeof shelfOpen === 'object' && typeof shelfOpen[key] === 'boolean') return shelfOpen[key];
+    var newest = library[0], home = newest ? bookShelf(newest.title).shelf : '';
+    return key === home || SHELVES.filter(function (s) { return shelves[s.key].length; }).length === 1 && shelves[key].length > 0;
+  }
+  function setShelfOpen(key, open) {
+    var shelves = shelvedBooks(), next = {};
+    SHELVES.forEach(function (s) { next[s.key] = s.key === key ? !!open : shelfIsOpen(s.key, shelves); });
+    shelfOpen = next; prefSet('shelves', next);
+  }
+  function renderShelves() {
+    var shelves = shelvedBooks();
+    return '<div class="shelves">' + SHELVES.map(function (s) {
+      var rows = shelves[s.key];
+      if (s.key === 'other' && !rows.length) return '';
+      var guides = rows.reduce(function (n, r) { return n + r.book.scripts; }, 0), finals = rows.reduce(function (n, r) { return n + r.book.finals; }, 0);
+      var bits = [rows.length + ' book' + plural(rows.length)];
+      if (rows.length) bits.push(guides + ' guide' + plural(guides), finals + ' final');
+      return '<details class="shelf" data-fold="shelf-' + s.key + '"' + (shelfIsOpen(s.key, shelves) ? ' open' : '') + '>' +
+        '<summary><span class="shelf-name">' + esc(s.name) + '</span><span class="shelf-meta">' + esc(bits.join(' · ')) + '</span></summary>' +
+        (rows.length ? '<div class="book-list">' + rows.map(function (r) { return renderBookRow(r.book); }).join('') + '</div>'
+          : '<p class="library-empty">No ' + esc(s.name) + ' books yet. A book lands here by itself when its title is a book of the ' + esc(s.name) + '.</p>') +
+        '</details>';
+    }).join('') + '</div>';
+  }
+
   function renderBookRow(b) {
     var busy = deletingBook === b.id;
     var bits = [b.scripts + ' guide' + plural(b.scripts)];
@@ -1143,7 +1212,7 @@ details.gloss-section > * + * { margin-top: 10px; }
     return '<article class="book-row' + (busy ? ' is-busy' : '') + '">' +
       '<button type="button" class="book-open" data-action="open-book" data-id="' + escAttr(b.id) + '"' + (busy ? ' disabled' : '') + '>' +
       '<span class="book-name' + (b.title ? '' : ' is-untitled') + '">' + esc(b.title || 'Untitled book') + '</span>' +
-      '<span class="book-meta">' + esc(busy ? 'Deleting…' : bits.join(' · ')) + '</span></button>' +
+      '<span class="book-meta">' + esc(busy ? 'Moving…' : bits.join(' · ')) + '</span></button>' +
       '<button type="button" class="link-btn book-delete" data-action="delete-book" data-id="' + escAttr(b.id) + '"' + (busy ? ' disabled' : '') + '>Delete</button>' +
       '</article>';
   }
@@ -1166,8 +1235,9 @@ details.gloss-section > * + * { margin-top: 10px; }
       '<p class="status-line">' + (loading ? 'Loading the team’s books…' : library.length + ' book' + plural(library.length)) + '</p>' +
       '</div>' +
       (loading ? renderSkeleton() :
-        library.length ? '<div class="book-list">' + library.map(renderBookRow).join('') + '</div>' :
+        library.length ? renderShelves() :
         '<p class="library-empty">No books yet. Start one with <strong>+ New Book</strong> — everyone on the team will see it here.</p>') +
+      (loading ? '' : renderRemovedBooks()) +
       versionLine() +
       '</div>' + renderModal()
     );
@@ -1241,6 +1311,7 @@ details.gloss-section > * + * { margin-top: 10px; }
         renderScriptSummary() +
         renderOverview() +
         '<div class="sections">' + state.sections.map(renderSectionSafe).join('') + '</div>' +
+        renderRemovedGuides() +
         '<footer class="conclude-bar">' +
         '<p class="approve-prompt">Turn the Final Transcripts into a Google Doc</p>' +
         '<p class="hint conclude-note">' + (finalCount
@@ -1400,6 +1471,7 @@ details.gloss-section > * + * { margin-top: 10px; }
              status: out ? (was.status || 'draft') : (s.status || 'draft'), error: (out ? was.error : s.error) || '', editedAt: s.editedAt || 0, descriptId: s.descriptId || '', descriptName: s.descriptName || '',
              suggested: s.suggested || [], misquotes: s.misquotes || [],
              approvedAt: Number(s.approvedAt) || 0, writtenId: s.writtenId || '',
+             removedAt: Number(s.removedAt) || 0, removedFrom: Number(s.removedFrom) || 0,       // 4.5: when it was deleted, and where it sat
              writtenUsed: s.writtenUsed ? { id: String(s.writtenUsed.id || ''), title: String(s.writtenUsed.title || '') } : null,
              attempts: (s.attempts || []).slice(-ATTEMPTS_MAX), unread: (s.unread || []).slice(0, UNREADABLE_MAX),
              partial: s.partial ? { key: String(s.partial.key || ''), at: Number(s.partial.at) || 0, of: Number(s.partial.of) || 0, part: Number(s.partial.part) || 1,
@@ -1446,6 +1518,7 @@ details.gloss-section > * + * { margin-top: 10px; }
              status: STATUSES.hasOwnProperty(d.status) ? d.status : 'draft', error: d.error ? String(d.error) : null, editedAt: Number(d.editedAt) || null, descriptId: String(d.descriptId || ''), descriptName: String(d.descriptName || ''),
              suggested: flatRows(d.suggested), misquotes: flatRows(d.misquotes),
              approvedAt: Number(d.approvedAt) || 0, writtenId: String(d.writtenId || ''),
+             removedAt: Number(d.removedAt) || 0, removedFrom: Number(d.removedFrom) || 0,
              writtenUsed: (d.writtenUsed && d.writtenUsed.id) ? { id: String(d.writtenUsed.id), title: String(d.writtenUsed.title || '') } : null,
              attempts: attemptRows(d.attempts), partial: partialFromDoc(d.partial),
              unread: flatRows(d.unread).slice(0, UNREADABLE_MAX).map(function (r) { return { text: String(r.text || '').slice(0, UNREADABLE_CHARS) }; }) };
@@ -1533,7 +1606,7 @@ details.gloss-section > * + * { margin-top: 10px; }
   }
   function saveSection(id, book) {
     book = book || bookId;
-    var s = findSection(id);
+    var s = findSection(id) || findRemoved(id);         // a deleted guide is still saved whole while it waits (4.5)
     if (!dbApi || !s || !book || book !== bookId) return Promise.resolve();
     var doc = sectionToDoc(s), big = tooLarge(doc, '“' + (s.name || 'A guide') + '”');
     if (big) return trackSave('s:' + id, Promise.reject(big));
@@ -1622,16 +1695,23 @@ details.gloss-section > * + * { margin-top: 10px; }
     var link = meta.lastDoc ? safeLink(meta.lastDoc.url) : '';
     state.lastDoc = link ? { url: link, at: Number(meta.lastDoc.at) || 0, kind: String(meta.lastDoc.kind || 'doc') } : null;
     var order = Array.isArray(meta.order) ? meta.order : [];
-    var rebuilt = [];
-    order.forEach(function (id) { if (byId[id]) rebuilt.push(docToSection(id, byId[id], captionsById[id])); });
+    var rebuilt = [], gone = [], expired = [], now = Date.now();
+    // 4.5: a deleted guide is kept in storage with the time it was deleted. It is never shown in the book,
+    // wherever the order list has it. Within three days it is listed under Recently deleted; after that it is
+    // named in state.expired, and deleted for good once the book is open.
+    function isRemoved(d) { return Number(d && d.removedAt) > 0; }
+    order.forEach(function (id) { if (byId[id] && !isRemoved(byId[id])) rebuilt.push(docToSection(id, byId[id], captionsById[id])); });
     // A guide saved but missing from the order list is kept if it holds anything: a name, a transcript, an edit.
     // That is how a guide a teammate added at the same moment is picked up. Only a wholly empty stray is dropped.
     Object.keys(byId).forEach(function (id) {
       var stray = byId[id] || {};
+      if (isRemoved(stray)) { if (trashExpired(stray.removedAt, now)) expired.push(id); else gone.push(docToSection(id, stray, captionsById[id])); return; }
       if (order.indexOf(id) === -1 && byId[id] && (String(stray.raw || '').trim() || String(stray.name || '').trim() || String(stray.corrected || '').trim())) rebuilt.push(docToSection(id, byId[id], captionsById[id]));
     });
     if (!rebuilt.length) rebuilt.push(newSection());
     state.sections = rebuilt;
+    state.removed = gone.sort(function (x, y) { return y.removedAt - x.removedAt; });
+    state.expired = expired;
     // Before each guide had its own sign-off there was one tick for the whole book, cleared whenever anything changed.
     // A book saved with that tick on was reviewed as it stood, so each of its edited guides that has never been saved
     // by this version is Final. Once a guide is saved it carries its own answer and this no longer applies to it.
@@ -1660,11 +1740,16 @@ details.gloss-section > * + * { margin-top: 10px; }
 
   function loadLibrary() {
     return readAll('books').then(function (qs) {
-      library = ((qs && qs.docs) || []).map(function (d) {
+      var now = Date.now(), all = ((qs && qs.docs) || []).map(function (d) {
         var b = d.data() || {};
         return { id: d.id, title: String(b.bookTitle || ''), scripts: Number(b.scriptCount) || 0, edited: Number(b.editedCount) || 0, finals: Number(b.finalCount) || 0,
-                 at: Math.max(Number(b.touchedAt) || 0, Number(b.lastEditAt) || 0, Number(b.createdAt) || 0) };
-      }).sort(function (a, b) { return b.at - a.at; });
+                 at: Math.max(Number(b.touchedAt) || 0, Number(b.lastEditAt) || 0, Number(b.createdAt) || 0), removedAt: Number(b.deletedAt) || 0 };
+      });
+      // 4.5: a deleted book is kept, with every guide in it, for three days, and listed under Recently deleted.
+      // One whose three days are up is deleted for good here, in the background.
+      library = all.filter(function (b) { return !b.removedAt; }).sort(function (a, b) { return b.at - a.at; });
+      removedBooks = all.filter(function (b) { return b.removedAt && !trashExpired(b.removedAt, now); }).sort(function (a, b) { return b.removedAt - a.removedAt; });
+      purgeBooks(all.filter(function (b) { return trashExpired(b.removedAt, now); }).map(function (b) { return b.id; }));
     });
   }
 
@@ -1716,11 +1801,13 @@ details.gloss-section > * + * { margin-top: 10px; }
       if (!res[0] || !res[0].exists) {
         return showLibrary('That book isn’t here any more — a teammate may have deleted it.');
       }
+      if (Number((res[0].data() || {}).deletedAt) > 0) return showLibrary('That book was deleted. If it was within the last ' + TRASH_DAYS + ' days it is under Recently deleted, at the bottom of this page.');
       state = defaultState();
       applyStored(res[0].data() || {}, docsById(res[1]), docsById(res[2], function (d) { return d.srt; }));
       dbApi = dbRoot;                                     // only now may anything be written
       dbStatus = 'ready'; prefSet('book', id);
       paint();
+      purgeGuides(id, state.expired); state.expired = [];  // 4.5: guides deleted more than three days ago are deleted for good
       loadWrittenIndex().then(paint);                     // the written scripts, re-read so a teammate's new one can be matched
       loadGlossary().then(paint);                         // and the glossary, so a term approved since counts in the next edit pass (4.12)
     }).catch(function (err) {
@@ -1771,35 +1858,77 @@ details.gloss-section > * + * { margin-top: 10px; }
     });
   }
 
+  var removedBooks = [];             // books deleted in the last three days, kept whole (4.5): [{ id, title, scripts, removedAt }]
+  var removedBooksOpen = false;
+  var purgingBooks = {};             // books being deleted for good right now, so one is not started twice
   function askDeleteBook(id) {
     var b = library.filter(function (x) { return x.id === id; })[0];
     if (!b) return;
     openConfirm({
-      title: 'Delete “' + (b.title || 'Untitled book') + '”?',
-      body: 'This deletes the book for everyone on the team — ' + (b.scripts > 1 ? 'all ' + b.scripts + ' of its audio guides' : 'its audio guides') + ', their transcripts and their timed captions — and it can’t be undone. Written scripts are kept, and any Google Doc already created is untouched.',
+      title: 'Are you sure you want to delete this?',
+      body: '“' + (b.title || 'Untitled book') + '” will be taken off the list for everyone on the team, with ' + (b.scripts > 1 ? 'all ' + b.scripts + ' of its audio guides' : 'its audio guides') + ', their transcripts and their captions. It stays in Recently deleted, at the bottom of this page, for ' + TRASH_DAYS + ' days, and can be put back until then. After that it is gone for good. Written scripts are kept either way.',
       warn: '',
-      confirmLabel: 'Delete this book',
+      cancelLabel: 'No, keep it',
+      confirmLabel: 'Yes, delete it',
       onConfirm: function () { deleteBook(id); }
     });
   }
-  // The book's own document goes last: if anything fails part-way the book is still listed, and Delete can be run again.
+  // 4.5: the book is marked with the time it was deleted, and nothing under it is touched. update() merges that
+  // one field into the stored book, so the rest of it stays exactly as it is.
   function deleteBook(id) {
     confirmState = null; deletingBook = id; paint();
+    return bookRef(id).update({ deletedAt: Date.now() }).then(function () {
+      deletingBook = null; removedBooksOpen = true;
+      return showLibrary('The book was moved to Recently deleted, at the bottom of this page. Put back returns it, for the next ' + TRASH_DAYS + ' days.');
+    }, function (err) {
+      console.warn('Scriptorium: could not delete book', err);
+      deletingBook = null;
+      return showLibrary('That book couldn’t be deleted just now. It is still on the list, as it was.');
+    });
+  }
+  function restoreBook(id) {
+    var b = removedBooks.filter(function (x) { return x.id === id; })[0];
+    if (!b || deletingBook) return Promise.resolve();
+    if (trashExpired(b.removedAt)) return showLibrary('That book was deleted more than ' + TRASH_DAYS + ' days ago and can no longer be put back.');
+    deletingBook = id; paint();
+    return bookRef(id).update({ deletedAt: 0 }).then(function () {
+      deletingBook = null;
+      return showLibrary('“' + (b.title || 'The book') + '” is back on the list, as it was.');
+    }, function (err) {
+      console.warn('Scriptorium: could not put the book back', err);
+      deletingBook = null;
+      return showLibrary('That book couldn’t be put back just now. It is still under Recently deleted. Try again.');
+    });
+  }
+  // Deletes one book for good: every guide and caption file under it, then the book's own document last, so a
+  // run that is interrupted leaves the book marked as deleted and is simply finished the next time.
+  function eraseBook(id) {
     var base = 'books/' + id;
     return Promise.all([readAll(base + '/scripts'), readAll(base + '/captions').catch(noDocs)]).then(function (res) {
       var chain = Promise.resolve();
       Object.keys(docsById(res[0])).forEach(function (sid) { chain = chain.then(function () { return scriptRef(id, sid).delete(); }); });
       Object.keys(docsById(res[1])).forEach(function (sid) { chain = chain.then(function () { return captionRef(id, sid).delete(); }); });
       return chain.then(function () { return bookRef(id).delete(); });
-    }).then(function () {
-      deletingBook = null;
-      try { localStorage.removeItem('scriptorium.collapsed.' + id); } catch (e) {}
-      return showLibrary('Book deleted.');
-    }, function (err) {
-      console.warn('Scriptorium: could not delete book', err);
-      deletingBook = null;
-      return showLibrary('That book couldn’t be fully deleted — try Delete again.');
-    });
+    }).then(function () { try { localStorage.removeItem('scriptorium.collapsed.' + id); } catch (e) {} });
+  }
+  // Books deleted more than three days ago are deleted for good, one at a time, without holding the page up.
+  function purgeBooks(ids) {
+    if (!dbRoot) return Promise.resolve();
+    return (ids || []).filter(function (id) { return !purgingBooks[id]; }).reduce(function (chain, id) {
+      purgingBooks[id] = true;
+      return chain.then(function () { return eraseBook(id); }).catch(function (err) { console.warn('Scriptorium: could not clear out a deleted book', err); }).then(function () { delete purgingBooks[id]; });
+    }, Promise.resolve());
+  }
+  function renderRemovedBooks() {
+    var list = removedBooks.filter(function (b) { return !trashExpired(b.removedAt); });
+    if (!list.length) return '';
+    return '<details class="trash-box" data-fold="trash-books"' + (removedBooksOpen ? ' open' : '') + '><summary>' + TRASH_ICON + ' Recently deleted <span class="gloss-count">' + list.length + '</span></summary>' +
+      '<p class="hint">Books deleted in the last ' + TRASH_DAYS + ' days, kept exactly as they were, with every guide, transcript and caption file. Put back returns a book to the list. After ' + TRASH_DAYS + ' days a book here is deleted for good.</p>' +
+      '<div class="gloss-list">' + list.map(function (b) {
+        var busy = deletingBook === b.id;
+        return '<div class="gloss-row"><span class="gloss-main"><span class="gloss-term">' + esc(b.title || 'Untitled book') + '</span><span class="gloss-meta">' + esc(b.scripts + ' guide' + plural(b.scripts) + ' · deleted ' + relTime(b.removedAt) + ' · ' + trashLeft(b.removedAt)) + '</span></span>' +
+          '<button type="button" class="btn btn-sm" data-action="restore-book" data-id="' + escAttr(b.id) + '"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Putting back…' : 'Put back') + '</button></div>';
+      }).join('') + '</div></details>';
   }
 
   function initStore() {
@@ -1853,21 +1982,36 @@ details.gloss-section > * + * { margin-top: 10px; }
     if (nameEl) { try { nameEl.focus(); nameEl.scrollIntoView({ block: 'center' }); } catch (e) {} }
   }
 
-  // Deleting a guide deletes its transcripts and caption files for the whole team, and it cannot be undone
-  // (4.5). So the trash can on a card never acts on one click: it asks, naming the guide and what will be
-  // lost, and deletes only on Yes. A card that holds nothing is removed without asking. A guide whose edit is
-  // still running is not deleted at all: the answer on its way would have nowhere to land.
+  /* ---- Deleting a guide (SOURCE-OF-TRUTH 4.5) ----
+     The trash can on a card never acts on one click: it asks, naming the guide and what it holds. On Yes the
+     guide leaves the book and goes to that book's Recently deleted, with its transcripts, captions and approval
+     exactly as they were. For three days Put back returns it to its place. After that it is deleted for good,
+     the next time someone opens the book. A card that holds nothing is removed at once. A guide whose edit is
+     still running is not deleted at all: the answer on its way would have nowhere to land. ---- */
+
+  var TRASH_DAYS = 3, TRASH_MS = TRASH_DAYS * 24 * 60 * 60 * 1000;
+  var trashOpen = false;             // whether a book's Recently deleted list is unfolded
+  function trashExpired(at, now) { at = Number(at) || 0; return at > 0 && (now || Date.now()) - at >= TRASH_MS; }
+  // How long a deleted thing has left, in words.
+  function trashLeft(at, now) {
+    var ms = (Number(at) || 0) + TRASH_MS - (now || Date.now()), hours = Math.ceil(ms / 3600000);
+    if (hours <= 1) return 'less than an hour left';
+    if (hours < 24) return hours + ' hours left';
+    var days = Math.ceil(hours / 24);
+    return days + ' day' + plural(days) + ' left';
+  }
   function guideHolds(s) { return !!(s && (String(s.name || '').trim() || String(s.raw || '').trim() || s.corrected || String(s.captions || '').trim())); }
+  function guideStage(s) { return isFinal(s) ? 'approved Final Transcript' : s.status === 'edited' && s.corrected ? 'Edited Transcript' : String(s.raw || '').trim() ? '1st Draft Transcript' : ''; }
   function askRemoveSection(id) {
     syncFieldsFromDom();
     var s = findSection(id);
     if (!s) return;
     if (s.status === 'editing') { showFlash('“' + (s.name || 'This guide') + '” is being edited. Let it finish, or stop the edit, before deleting it.'); return; }
     if (!guideHolds(s)) { removeSection(id); return; }
-    var has = isFinal(s) ? 'its approved Final Transcript' : s.status === 'edited' && s.corrected ? 'its Edited Transcript' : String(s.raw || '').trim() ? 'its 1st Draft Transcript' : 'everything on its card';
+    var stage = guideStage(s), has = (stage ? 'its ' + stage : 'everything on its card') + (String(s.captions || '').trim() ? ' and its caption files' : '');
     openConfirm({
       title: 'Are you sure you want to delete this?',
-      body: '“' + (s.name || 'Untitled guide') + '” will be deleted from this book for everyone on the team, with ' + has + (String(s.captions || '').trim() ? ' and its caption files' : '') + '. This cannot be undone.',
+      body: '“' + (s.name || 'Untitled guide') + '” will be taken out of this book for everyone on the team, with ' + has + '. It stays in Recently deleted, at the bottom of this book, for ' + TRASH_DAYS + ' days, and can be put back until then. After that it is gone for good.',
       warn: '',
       cancelLabel: 'No, keep it',
       confirmLabel: 'Yes, delete it',
@@ -1877,21 +2021,68 @@ details.gloss-section > * + * { margin-top: 10px; }
   function removeSection(id) {
     syncFieldsFromDom();
     var victim = findSection(id);
+    if (!victim || victim.status === 'editing') return;
+    var at = state.sections.indexOf(victim), kept = guideHolds(victim);
     state.sections = state.sections.filter(function (s) { return s.id !== id; });
     var replacement = null;
     if (!state.sections.length) { replacement = newSection(); state.sections.push(replacement); }
     touchBook();
     delete collapsed[id]; persistCollapsed(); delete writtenPick[id];
-    paint();
-    if (dbApi) {
-      scriptRef(bookId, id).delete().catch(function () {
-        showFlash('“' + ((victim && victim.name) || 'That guide') + '” was removed from view but could not be deleted from storage — it may reappear when you reload. Try removing it again then.');
-      });
-    }
-    if (dbApi) captionRef(bookId, id).delete().catch(function () {});
     delete captionOpen[id]; delete captionMemo[id];
+    if (kept) {
+      // Kept whole. Only the time it was deleted, and where it sat, are added. Its captions are not touched.
+      victim.removedAt = Date.now(); victim.removedFrom = at;
+      state.removed = [victim].concat(state.removed || []);
+      trashOpen = true;
+      flash = '“' + (victim.name || 'The guide') + '” was moved to Recently deleted, at the bottom of this book. Put back returns it, for the next ' + TRASH_DAYS + ' days.';
+    }
+    paint();
+    if (kept) saveSection(id);
+    else if (dbApi) {
+      // A card that held nothing: there is nothing to keep.
+      scriptRef(bookId, id).delete().catch(function () {});
+      captionRef(bookId, id).delete().catch(function () {});
+    }
     if (replacement) saveSection(replacement.id);
     saveMeta();
+  }
+  // Returns a deleted guide to the place it was taken from, as it was.
+  function restoreSection(id) {
+    syncFieldsFromDom();
+    var s = findRemoved(id);
+    if (!s) return;
+    if (trashExpired(s.removedAt)) { showFlash('“' + (s.name || 'That guide') + '” was deleted more than ' + TRASH_DAYS + ' days ago and can no longer be put back.'); return; }
+    state.removed = (state.removed || []).filter(function (x) { return x.id !== id; });
+    // A book left with one empty card after its last guide was deleted: that card makes way.
+    var lone = state.sections.length === 1 && !guideHolds(state.sections[0]) && state.sections[0].status !== 'editing' ? state.sections[0] : null;
+    if (lone) { state.sections = []; if (dbApi) { scriptRef(bookId, lone.id).delete().catch(function () {}); captionRef(bookId, lone.id).delete().catch(function () {}); } }
+    var at = Math.max(0, Math.min(Number(s.removedFrom) || 0, state.sections.length));
+    s.removedAt = 0; s.removedFrom = 0;
+    state.sections.splice(at, 0, s);
+    touchBook();
+    flash = '“' + (s.name || 'The guide') + '” is back in the book, as it was.';
+    paint();
+    saveSection(id).then(saveMeta);
+  }
+  // Deleted guides whose three days are up are deleted for good. Called once a book has been opened.
+  function purgeGuides(book, ids) {
+    if (!dbApi || !ids || !ids.length) return Promise.resolve();
+    return ids.reduce(function (chain, id) {
+      return chain.then(function () { return scriptRef(book, id).delete().catch(function () {}); }).then(function () { return captionRef(book, id).delete().catch(function () {}); });
+    }, Promise.resolve());
+  }
+  function renderRemovedGuides() {
+    var list = (state.removed || []).filter(function (s) { return !trashExpired(s.removedAt); });
+    if (!list.length) return '';
+    return '<details class="trash-box" data-fold="trash-guides"' + (trashOpen ? ' open' : '') + '><summary>' + TRASH_ICON + ' Recently deleted <span class="gloss-count">' + list.length + '</span></summary>' +
+      '<p class="hint">Guides deleted from this book in the last ' + TRASH_DAYS + ' days, kept exactly as they were: transcripts, captions and approval. Put back returns a guide to its place. After ' + TRASH_DAYS + ' days a guide here is deleted for good. Nothing here goes into a Google Doc or a download.</p>' +
+      '<div class="gloss-list">' + list.map(function (s) {
+        var bits = [guideStage(s) || 'no transcript'];
+        if (String(s.captions || '').trim()) bits.push('with captions');
+        bits.push('deleted ' + relTime(s.removedAt), trashLeft(s.removedAt));
+        return '<div class="gloss-row"><span class="gloss-main"><span class="gloss-term">' + esc(s.name || 'Untitled guide') + '</span><span class="gloss-meta">' + esc(bits.join(' · ')) + '</span></span>' +
+          '<button type="button" class="btn btn-sm" data-action="restore-section" data-id="' + escAttr(s.id) + '">Put back</button></div>';
+      }).join('') + '</div></details>';
   }
 
   function toggleCollapse(id) { if (collapsed[id]) delete collapsed[id]; else collapsed[id] = true; persistCollapsed(); paint(); }
@@ -2935,39 +3126,46 @@ details.gloss-section > * + * { margin-top: 10px; }
 
   function askClearAll() {
     syncFieldsFromDom();
-    var count = state.sections.length;
+    var count = state.sections.filter(guideHolds).length;
+    if (state.sections.some(function (s) { return s.status === 'editing'; })) { showFlash('The edit pass is still running. Let it finish, or stop it, before clearing this book.'); return; }
     var unedited = state.sections.filter(function (s) { return s.raw.trim() && s.status !== 'edited'; }).length;
     openConfirm({
-      title: 'Remove all ' + count + ' guide' + plural(count) + '?',
-      body: 'This deletes every audio guide in this book, for everyone on the team, including its transcripts, the words flagged in each one, and any timed captions, and it can’t be undone. This book’s title and Words to Search For list stay put, other books and the written scripts are not touched, and any Google Doc you already created is untouched.',
+      title: 'Are you sure you want to delete all ' + count + ' guide' + plural(count) + '?',
+      body: 'Every audio guide in this book will be taken out of it, for everyone on the team, with its transcripts and captions. They stay in Recently deleted, at the bottom of this book, for ' + TRASH_DAYS + ' days, and any of them can be put back until then. After that they are gone for good. This book’s title and Words to Search For list stay put, and so do the written scripts.',
       warn: unedited ? unedited + ' of them ' + (unedited === 1 ? 'has' : 'have') + ' not been edited yet.' : '',
-      confirmLabel: 'Remove all ' + count + ' guide' + plural(count),
+      cancelLabel: 'No, keep them',
+      confirmLabel: 'Yes, delete all ' + count,
       onConfirm: clearAllScripts
     });
   }
 
+  // 4.5: clearing a book sends every guide in it to Recently deleted, each kept whole. Only cards that hold nothing are dropped at once.
   function clearAllScripts() {
-    var ids = state.sections.map(function (s) { return s.id; }), book = bookId;
+    syncFieldsFromDom();
+    var book = bookId, now = Date.now(), was = state.sections.slice();
+    var keep = was.filter(guideHolds), empty = was.filter(function (s) { return !guideHolds(s); });
+    keep.forEach(function (s) { s.removedAt = now; s.removedFrom = was.indexOf(s); });
+    state.removed = keep.concat(state.removed || []);
     var fresh = newSection();
     state.sections = [fresh];
     state.lastEditAt = null; state.lastPass = null; state.approved = false; state.docResult = null; touchBook();
     collapsed = {}; persistCollapsed(); captionOpen = {}; captionMemo = {}; writtenPick = {}; refEdit = null;
-    confirmState = null; clearing = true;
+    confirmState = null; clearing = true; trashOpen = true;
     paint();
     var failed = 0, chain = Promise.resolve();
     if (dbApi) {
-      ids.forEach(function (id) { chain = chain.then(function () { return scriptRef(book, id).delete().catch(function () { failed += 1; }); }).then(function () { return captionRef(book, id).delete().catch(function () {}); }); });
+      keep.forEach(function (s) { chain = chain.then(function () { return saveSection(s.id, book); }).catch(function () { failed += 1; }); });
+      empty.forEach(function (s) { chain = chain.then(function () { return scriptRef(book, s.id).delete().catch(function () {}); }).then(function () { return captionRef(book, s.id).delete().catch(function () {}); }); });
       chain = chain.then(function () { return saveSection(fresh.id); }).then(function () { return saveMeta(); });
     }
     return chain.then(function () {
       clearing = false;
       flash = failed
-        ? 'Cleared the workbench, but ' + failed + ' guide' + plural(failed) + ' could not be removed from storage and may come back when you reload. Try Clear All once more.'
-        : 'Cleared ' + ids.length + ' guide' + plural(ids.length) + '. This book’s title and word list are still here.';
+        ? 'Cleared this book, but ' + failed + ' guide' + plural(failed) + ' could not be saved as deleted and may come back when you reload. Nothing was lost.'
+        : 'Cleared this book. ' + keep.length + ' guide' + plural(keep.length) + ' moved to Recently deleted, at the bottom, for ' + TRASH_DAYS + ' days.';
       paint();
     });
   }
-
   /* ---- Building the Google Doc ----
      Only a Final Transcript goes in: one a person has reviewed and approved. A guide that is still a
      1st Draft or an Edited Transcript is left out, and the page says how many were. ---- */
@@ -6764,6 +6962,8 @@ details.gloss-section > * + * { margin-top: 10px; }
     if (action === 'new-book') { createBook(); return; }
     if (action === 'open-book') { openBook(id); return; }
     if (action === 'delete-book') { askDeleteBook(id); return; }
+    if (action === 'restore-book') { restoreBook(id); return; }
+    if (action === 'restore-section') { restoreSection(id); return; }
     if (action === 'go-library') { if (view === 'written' || view === 'glossary') { glossView = null; writtenFiles = null; showLibrary(); } else leaveBook(); return; }
     if (action === 'go-glossary') { openGlossary(); return; }
     if (action === 'gloss-approve') { approveTerms(); return; }
@@ -6917,6 +7117,10 @@ details.gloss-section > * + * { margin-top: 10px; }
   root.addEventListener('toggle', function (e) {
     // The folded list of names on the Glossary page stays as the reader left it when the lists are drawn again.
     if (e.target && e.target.dataset && e.target.dataset.glossFold && glossView) { glossView.namesOpen = !!e.target.open; return; }
+    var fold = e.target && e.target.dataset && e.target.dataset.fold;
+    if (fold === 'trash-guides') { trashOpen = !!e.target.open; return; }
+    if (fold && fold.indexOf('shelf-') === 0) { setShelfOpen(fold.slice(6), e.target.open); return; }
+    if (fold === 'trash-books') { removedBooksOpen = !!e.target.open; return; }
     var id = e.target && e.target.dataset && e.target.dataset.captionFold;
     if (id) captionOpen[id] = !!e.target.open;
   }, true);

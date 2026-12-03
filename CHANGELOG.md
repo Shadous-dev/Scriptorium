@@ -1,23 +1,34 @@
 # Changelog
 
-## 1.8.4 — deleting a guide asks first (2026-12-03)
+## 1.9.0 — a trash can that asks, three days to change your mind, and Testament folders (2026-12-03)
 
-`SOURCE-OF-TRUTH.md` was amended first, in its own commit (4.5).
+`SOURCE-OF-TRUTH.md` was amended first, in its own commit (4.5). None of this calls Claude. The artifact's connector list does not change.
 
 Not yet published.
 
 What happened
 - On 2026-12-03 an approved guide (Galatians 1) was deleted from its book by one click on the control at the right of its card, and its saved transcripts went with it. The control was a minus sign, sat just above **Approve as Final**, and acted at once with no question. Nothing else in the page deletes a single guide, and approving a guide never hides or removes it.
 
-What changed
-- **The control is now a trash can**, labelled "Delete this guide".
-- **It asks first: "Are you sure you want to delete this?"** The question names the guide and what it holds (its 1st Draft, Edited or approved Final Transcript, and its caption files), says it cannot be undone, and offers **No, keep it** and **Yes, delete it**. Nothing is deleted until Yes. Escape, or a click outside the question, is No.
-- A card that holds nothing at all is still removed without a question. A guide whose edit is still running cannot be deleted until it finishes or is stopped.
-- Deleting is still real and permanent, by Noah's decision. Clearing a book and deleting a book already asked first, and are unchanged.
+Deleting
+- **The control on a guide's card is now a trash can**, and it asks first: **"Are you sure you want to delete this?"** The question names the guide and what it holds, and offers **No, keep it** and **Yes, delete it**. Escape, or a click outside the question, is No.
+- **A deleted guide goes to Recently deleted**, at the bottom of its book, with its transcripts, captions and approval exactly as they were. **Put back** returns it to its place. The list says how long each one has left.
+- **A deleted book goes to Recently deleted on the front page**, with every guide in it, and can be put back the same way. A deleted book cannot be opened until it is put back.
+- **Clearing a book** sends every guide in it to Recently deleted in the same way.
+- **After three days a deleted guide or book is deleted for good.** Nothing runs on a timer: it is cleared out the next time someone opens that book, or the front page, after the three days are up.
+- A deleted guide is not in the book's counts, its Google Doc, its downloads or its caption files while it waits.
+- A card that holds nothing at all is still removed at once. A guide whose edit is still running cannot be deleted.
+
+The front page
+- **Old Testament and New Testament folders.** A book is put in its folder by its title, with nothing to set: "1-Corinthians", "titus" and "Song of Solomon" are each recognised. Inside a Testament the books are in the Bible's own order. Anything that is not a book of the Bible ("Advent w/ Luke", an untitled book) goes under **Other books and plans**.
+- Each folder shows how many books, guides and Final Transcripts it holds. The folder holding the book worked on last starts open; after that each reader's own choice is remembered in their browser.
 
 Checked before publishing
-- The test suite, with three new checks in `store-safety.test.js`.
-- In a browser with made-up data: No and Escape left the guide and its saved copy exactly as they were; Yes deleted that guide and no other.
+- 295 checks across sixteen test files. New: `recently-deleted.test.js` and `library-shelves.test.js`.
+- In a browser with made-up data: a guide deleted, kept in storage, and put back still approved; a book put back from Recently deleted; the folders opened and closed.
+
+Worth knowing
+- Three days are counted on the clock of whoever opens the page. A computer whose date is set days ahead would clear things out early.
+- A page still open on an older version deletes at once, as before, until it reloads.
 
 ## 1.8.3 — the written script always goes with the edit (2026-12-02)
 
