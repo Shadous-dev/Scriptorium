@@ -423,13 +423,17 @@ details.gloss-section > * + * { margin-top: 10px; }
 .drive-send .written-input { max-width: 640px; }
 .drive-progress { flex: 1; min-width: 0; margin: 0; }
 .drive-send .bulk-report a { color: var(--accent-ink); font-weight: 500; }
+
+/* The delete control on a card is a trash can, and it asks before it deletes (4.5). */
+.icon-trash { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.icon-trash .trash-icon { display: block; pointer-events: none; }
 </style>
 <div id="app-root"></div>
 <script type="application/json" id="seed-state">{"bookTitle":"","wordsToSearchFor":"","sections":[{"id":"s1","name":"","raw":"","corrected":"","editedFromRaw":null,"summary":"","changeCount":0,"misheard":[],"nonsensical":[],"status":"draft","error":null,"editedAt":null,"captions":""}],"nextId":2,"overview":"","lastEditAt":null,"approved":false,"docResult":null}</script>
 <script id="app-script">
 (function () {
   var root = document.getElementById('app-root');
-  var VERSION = '1.8.3';       // shown at the foot of the page; matches the git tag it was published from
+  var VERSION = '1.8.4';       // shown at the foot of the page; matches the git tag it was published from
 
   /* ==================================================================
      State
@@ -961,7 +965,7 @@ details.gloss-section > * + * { margin-top: 10px; }
       (isCollapsed && sectionMeta(s) ? '<span class="section-meta">' + esc(sectionMeta(s)) + '</span>' : '') +
       scriptBadge(s) +
       '<span class="chip ' + chipClass(s) + '"' + (clock ? ' data-ts="' + Number(clock.ts) + '" data-prefix="' + escAttr(clock.prefix) + '"' : '') + '>' + esc(statusLabel(s)) + '</span>' +
-      '<button type="button" class="icon-btn" data-action="remove-section" data-id="' + id + '" aria-label="Remove this guide" title="Remove this guide">−</button>' +
+            '<button type="button" class="icon-btn icon-trash" data-action="remove-section" data-id="' + id + '" aria-label="Delete this guide" title="Delete this guide (asks first)">' + TRASH_ICON + '</button>' +
       '</div>';
     if (isCollapsed) return '<article class="section-card is-collapsed" data-section="' + id + '">' + head + '</article>';
 
@@ -1093,6 +1097,8 @@ details.gloss-section > * + * { margin-top: 10px; }
     return '';
   }
 
+  // The trash can on each card. Drawn, not typed, so it looks the same on every device.
+  var TRASH_ICON = '<svg class="trash-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><path d="M2.5 4.5h11M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M4 4.5l.6 8.1a1.5 1.5 0 0 0 1.5 1.4h3.8a1.5 1.5 0 0 0 1.5-1.4l.6-8.1M6.7 7v4.5M9.3 7v4.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function renderModal() {
     if (!confirmState) return '';
     return (
@@ -1102,7 +1108,7 @@ details.gloss-section > * + * { margin-top: 10px; }
       '<p class="modal-body">' + esc(confirmState.body) + '</p>' +
       (confirmState.warn ? '<p class="modal-warn">' + esc(confirmState.warn) + '</p>' : '') +
       '<div class="modal-actions">' +
-      '<button type="button" class="btn btn-ghost" data-action="confirm-cancel">Cancel</button>' +
+      '<button type="button" class="btn btn-ghost" data-action="confirm-cancel">' + esc(confirmState.cancelLabel || 'Cancel') + '</button>' +
       '<button type="button" class="btn btn-danger" data-action="confirm-ok">' + esc(confirmState.confirmLabel) + '</button>' +
       '</div></div></div>'
     );
@@ -1847,6 +1853,27 @@ details.gloss-section > * + * { margin-top: 10px; }
     if (nameEl) { try { nameEl.focus(); nameEl.scrollIntoView({ block: 'center' }); } catch (e) {} }
   }
 
+  // Deleting a guide deletes its transcripts and caption files for the whole team, and it cannot be undone
+  // (4.5). So the trash can on a card never acts on one click: it asks, naming the guide and what will be
+  // lost, and deletes only on Yes. A card that holds nothing is removed without asking. A guide whose edit is
+  // still running is not deleted at all: the answer on its way would have nowhere to land.
+  function guideHolds(s) { return !!(s && (String(s.name || '').trim() || String(s.raw || '').trim() || s.corrected || String(s.captions || '').trim())); }
+  function askRemoveSection(id) {
+    syncFieldsFromDom();
+    var s = findSection(id);
+    if (!s) return;
+    if (s.status === 'editing') { showFlash('“' + (s.name || 'This guide') + '” is being edited. Let it finish, or stop the edit, before deleting it.'); return; }
+    if (!guideHolds(s)) { removeSection(id); return; }
+    var has = isFinal(s) ? 'its approved Final Transcript' : s.status === 'edited' && s.corrected ? 'its Edited Transcript' : String(s.raw || '').trim() ? 'its 1st Draft Transcript' : 'everything on its card';
+    openConfirm({
+      title: 'Are you sure you want to delete this?',
+      body: '“' + (s.name || 'Untitled guide') + '” will be deleted from this book for everyone on the team, with ' + has + (String(s.captions || '').trim() ? ' and its caption files' : '') + '. This cannot be undone.',
+      warn: '',
+      cancelLabel: 'No, keep it',
+      confirmLabel: 'Yes, delete it',
+      onConfirm: function () { closeConfirm(); removeSection(id); }
+    });
+  }
   function removeSection(id) {
     syncFieldsFromDom();
     var victim = findSection(id);
@@ -6790,7 +6817,7 @@ details.gloss-section > * + * { margin-top: 10px; }
     if (action === 'pull-pick' || action === 'pull-all') return;      // checkboxes: handled on change
     if (action === 'descript-names') { askDescriptNames(); return; }
     if (action === 'add-section') addSection();
-    else if (action === 'remove-section') removeSection(id);
+    else if (action === 'remove-section') askRemoveSection(id);
     else if (action === 'toggle-collapse') toggleCollapse(id);
     else if (action === 'collapse-edited') collapseEdited();
     else if (action === 'expand-all') expandAll();

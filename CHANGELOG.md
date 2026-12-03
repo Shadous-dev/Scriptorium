@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.8.4 — deleting a guide asks first (2026-12-03)
+
+`SOURCE-OF-TRUTH.md` was amended first, in its own commit (4.5).
+
+Not yet published.
+
+What happened
+- On 2026-12-03 an approved guide (Galatians 1) was deleted from its book by one click on the control at the right of its card, and its saved transcripts went with it. The control was a minus sign, sat just above **Approve as Final**, and acted at once with no question. Nothing else in the page deletes a single guide, and approving a guide never hides or removes it.
+
+What changed
+- **The control is now a trash can**, labelled "Delete this guide".
+- **It asks first: "Are you sure you want to delete this?"** The question names the guide and what it holds (its 1st Draft, Edited or approved Final Transcript, and its caption files), says it cannot be undone, and offers **No, keep it** and **Yes, delete it**. Nothing is deleted until Yes. Escape, or a click outside the question, is No.
+- A card that holds nothing at all is still removed without a question. A guide whose edit is still running cannot be deleted until it finishes or is stopped.
+- Deleting is still real and permanent, by Noah's decision. Clearing a book and deleting a book already asked first, and are unchanged.
+
+Checked before publishing
+- The test suite, with three new checks in `store-safety.test.js`.
+- In a browser with made-up data: No and Escape left the guide and its saved copy exactly as they were; Yes deleted that guide and no other.
+
 ## 1.8.3 — the written script always goes with the edit (2026-12-02)
 
 Published 2026-12-02.

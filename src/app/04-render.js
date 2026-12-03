@@ -200,7 +200,7 @@
       (isCollapsed && sectionMeta(s) ? '<span class="section-meta">' + esc(sectionMeta(s)) + '</span>' : '') +
       scriptBadge(s) +
       '<span class="chip ' + chipClass(s) + '"' + (clock ? ' data-ts="' + Number(clock.ts) + '" data-prefix="' + escAttr(clock.prefix) + '"' : '') + '>' + esc(statusLabel(s)) + '</span>' +
-      '<button type="button" class="icon-btn" data-action="remove-section" data-id="' + id + '" aria-label="Remove this guide" title="Remove this guide">−</button>' +
+            '<button type="button" class="icon-btn icon-trash" data-action="remove-section" data-id="' + id + '" aria-label="Delete this guide" title="Delete this guide (asks first)">' + TRASH_ICON + '</button>' +
       '</div>';
     if (isCollapsed) return '<article class="section-card is-collapsed" data-section="' + id + '">' + head + '</article>';
 
@@ -332,6 +332,8 @@
     return '';
   }
 
+  // The trash can on each card. Drawn, not typed, so it looks the same on every device.
+  var TRASH_ICON = '<svg class="trash-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><path d="M2.5 4.5h11M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M4 4.5l.6 8.1a1.5 1.5 0 0 0 1.5 1.4h3.8a1.5 1.5 0 0 0 1.5-1.4l.6-8.1M6.7 7v4.5M9.3 7v4.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function renderModal() {
     if (!confirmState) return '';
     return (
@@ -341,7 +343,7 @@
       '<p class="modal-body">' + esc(confirmState.body) + '</p>' +
       (confirmState.warn ? '<p class="modal-warn">' + esc(confirmState.warn) + '</p>' : '') +
       '<div class="modal-actions">' +
-      '<button type="button" class="btn btn-ghost" data-action="confirm-cancel">Cancel</button>' +
+      '<button type="button" class="btn btn-ghost" data-action="confirm-cancel">' + esc(confirmState.cancelLabel || 'Cancel') + '</button>' +
       '<button type="button" class="btn btn-danger" data-action="confirm-ok">' + esc(confirmState.confirmLabel) + '</button>' +
       '</div></div></div>'
     );

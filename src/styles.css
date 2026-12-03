@@ -419,3 +419,7 @@ details.gloss-section > * + * { margin-top: 10px; }
 .drive-send .written-input { max-width: 640px; }
 .drive-progress { flex: 1; min-width: 0; margin: 0; }
 .drive-send .bulk-report a { color: var(--accent-ink); font-weight: 500; }
+
+/* The delete control on a card is a trash can, and it asks before it deletes (4.5). */
+.icon-trash { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.icon-trash .trash-icon { display: block; pointer-events: none; }

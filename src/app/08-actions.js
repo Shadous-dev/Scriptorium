@@ -16,6 +16,27 @@
     if (nameEl) { try { nameEl.focus(); nameEl.scrollIntoView({ block: 'center' }); } catch (e) {} }
   }
 
+  // Deleting a guide deletes its transcripts and caption files for the whole team, and it cannot be undone
+  // (4.5). So the trash can on a card never acts on one click: it asks, naming the guide and what will be
+  // lost, and deletes only on Yes. A card that holds nothing is removed without asking. A guide whose edit is
+  // still running is not deleted at all: the answer on its way would have nowhere to land.
+  function guideHolds(s) { return !!(s && (String(s.name || '').trim() || String(s.raw || '').trim() || s.corrected || String(s.captions || '').trim())); }
+  function askRemoveSection(id) {
+    syncFieldsFromDom();
+    var s = findSection(id);
+    if (!s) return;
+    if (s.status === 'editing') { showFlash('“' + (s.name || 'This guide') + '” is being edited. Let it finish, or stop the edit, before deleting it.'); return; }
+    if (!guideHolds(s)) { removeSection(id); return; }
+    var has = isFinal(s) ? 'its approved Final Transcript' : s.status === 'edited' && s.corrected ? 'its Edited Transcript' : String(s.raw || '').trim() ? 'its 1st Draft Transcript' : 'everything on its card';
+    openConfirm({
+      title: 'Are you sure you want to delete this?',
+      body: '“' + (s.name || 'Untitled guide') + '” will be deleted from this book for everyone on the team, with ' + has + (String(s.captions || '').trim() ? ' and its caption files' : '') + '. This cannot be undone.',
+      warn: '',
+      cancelLabel: 'No, keep it',
+      confirmLabel: 'Yes, delete it',
+      onConfirm: function () { closeConfirm(); removeSection(id); }
+    });
+  }
   function removeSection(id) {
     syncFieldsFromDom();
     var victim = findSection(id);
