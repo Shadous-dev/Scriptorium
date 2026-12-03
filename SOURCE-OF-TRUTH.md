@@ -151,12 +151,34 @@ away, and an interrupted run costs at most the guides in flight. A call that
 fails part-way does not lose what had already arrived (4.13), and a redo that
 fails leaves a guide that was already Edited or Final as it was.
 
-Deleting a guide is real and cannot be undone: its transcripts and caption
-files are deleted for the whole team. So the delete control on a card, a
-trash can, never acts on one click. It asks "Are you sure you want to delete
-this?", names the guide and what will be lost, and deletes only on Yes. A
-card that holds nothing at all is removed without asking, and a guide whose
-edit is still running cannot be deleted until it finishes or is stopped.
+**Deleted guides and books wait three days before they are gone.** Noah's
+rule, 2026-12-03, after an approved guide was deleted with one click and
+could not be brought back.
+
+- The delete control on a guide's card is a trash can. It never acts on one
+  click: it asks "Are you sure you want to delete this?", names the guide and
+  what it holds, and acts only on Yes.
+- A deleted guide leaves its book and goes to that book's **Recently
+  deleted**, with its transcripts, its captions and its approval exactly as
+  they were. For three days **Put back** returns it to its place.
+- Clearing a book sends every guide in it to Recently deleted in the same
+  way.
+- A deleted book leaves the list and goes to **Recently deleted** on the
+  front page, with every guide in it, and can be put back for three days.
+- After three days a deleted guide or book is deleted for good. Nothing runs
+  on a timer: it is cleared out the next time someone opens that book, or the
+  front page, after the three days are up. Until then it is not shown and
+  cannot be put back.
+- A card that holds nothing at all is removed at once, without a question. A
+  guide whose edit is still running cannot be deleted until it finishes or is
+  stopped.
+- Approving a guide never hides or moves it.
+
+Three days are counted on the clock of whoever opens the page. This rule is
+about deleting. It does not cover everything that can change a transcript:
+running the edit again replaces the Edited Transcript (and asks first when
+there are hand corrections), and two people typing in one guide at once still
+means the last save wins.
 
 **4.6 Nothing is paid for twice.**
 The only thing in this tool that spends usage is the edit call. One guide is
