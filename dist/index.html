@@ -453,7 +453,7 @@ details.gloss-section > * + * { margin-top: 10px; }
 <script id="app-script">
 (function () {
   var root = document.getElementById('app-root');
-  var VERSION = '1.9.0';       // shown at the foot of the page; matches the git tag it was published from
+  var VERSION = '1.10.0';       // shown at the foot of the page; matches the git tag it was published from
 
   /* ==================================================================
      State
@@ -616,19 +616,32 @@ details.gloss-section > * + * { margin-top: 10px; }
   }
 
   // Apply the editor's find/replace list in order. Edits that cannot be placed are returned separately.
-  function applyEdits(raw, edits) {
-    var text = raw, cursor = 0, applied = [], unapplied = [];
+  // `review`, when given, looks at each edit where it lands before it is made (scriptPunctuation in 10-edit-pipeline.js, 4.9).
+  // It may hand back a replacement that leaves some of the transcript's punctuation as it was, with a row for each mark
+  // it kept: those come back in `held`. A fault in it costs nothing: the edit is then made as it was given.
+  function applyEdits(raw, edits, review) {
+    var text = raw, cursor = 0, applied = [], unapplied = [], held = [];
     (edits || []).forEach(function (e) {
       var find = String((e && e.find) || ''), repl = String((e && e.replace) || '');
       if (!find || find === repl) return;
       var hit = locate(text, find, cursor, false);
       if (!hit) { unapplied.push({ find: find, replace: repl, kind: String((e && e.kind) || 'grammar'), note: String((e && e.note) || '') }); return; }
+      var source = e && e.source === 'script' ? 'script' : '';
+      if (review) {
+        var verdict = null;
+        try { verdict = review(text, hit, repl); } catch (err) { console.warn('Scriptorium: the written script could not be checked against this edit', err); }
+        if (verdict && verdict.supported) source = 'script';
+        if (verdict && verdict.held && verdict.held.length && typeof verdict.replace === 'string') {
+          held = held.concat(verdict.held); repl = verdict.replace;
+          if (repl === text.slice(hit.start, hit.end)) { cursor = hit.end; return; }     // nothing of the edit is left to make
+        }
+      }
       text = text.slice(0, hit.start) + repl + text.slice(hit.end);
       cursor = hit.start + repl.length;
       applied.push({ find: find, replace: repl, kind: String((e && e.kind) || 'grammar'), note: String((e && e.note) || '') });
-      if (e && e.source === 'script') applied[applied.length - 1].source = 'script';     // 4.9: a change the written script supported says so
+      if (source === 'script') applied[applied.length - 1].source = 'script';            // 4.9: a change the written script supported says so
     });
-    return { text: text, applied: applied, unapplied: unapplied };
+    return { text: text, applied: applied, unapplied: unapplied, held: held };
   }
 
   /* ------------------------------------------------------------------
@@ -869,10 +882,17 @@ details.gloss-section > * + * { margin-top: 10px; }
       '<p class="detail-note">Left exactly as spoken. Checked against the NIV and ESV from memory, not looked up — confirm before raising it.</p><ul class="flag-list">' +
       misquotes.map(function (q) { return '<li><span class="mono flag-quote">“' + esc(q.said) + '”</span><span class="flag-issue">' + (q.reference ? esc(q.reference) + ' reads: ' : 'The verse reads: ') + esc(q.verse || 'not given') + '</span></li>'; }).join('') +
       '</ul></div>' : '';
-    var suggestedHtml = suggested.length ?
+    // 4.9: a mark the written script already agrees with is left alone, and that is a different reason from changing the speaker's words.
+    var scriptKept = suggested.filter(function (e) { return e && e.kind === SCRIPT_KEPT; });
+    suggested = suggested.filter(function (e) { return !e || e.kind !== SCRIPT_KEPT; });
+    var suggestedHtml = (suggested.length ?
       '<div class="detail-block"><h4>Suggested but not applied — it would change the speaker’s words</h4>' +
       '<p class="detail-note">The transcript still reads as spoken. If one of these is right, make it with Edit by hand.</p>' +
-      changeTable(suggested, 'Transcript says', 'Suggested', true) + '</div>' : '';
+      changeTable(suggested, 'Transcript says', 'Suggested', true) + '</div>' : '') +
+      (scriptKept.length ?
+      '<div class="detail-block"><h4>Punctuation left as it was — the written script has it the same way</h4>' +
+      '<p class="detail-note">Here the transcript follows the written script word for word and is punctuated as the teacher wrote it, so the suggested change was not made. If one of these is right after all, make it with Edit by hand.</p>' +
+      changeTable(scriptKept.map(function (e) { return { find: e.find, replace: e.replace }; }), 'Transcript says', 'Suggested', true) + '</div>' : '');
     var handHtml = handRows.length ? '<div class="detail-block"><h4>Changed by hand</h4>' + changeTable(handRows.map(function (r) { return { find: r.find, replace: r.replace, note: /^reference/.test(r.note || '') ? r.note : '' }; }), 'Before', 'After') + '</div>' : '';
     // 4.13: a line of the answer that came back damaged costs that line, and the card says so.
     var unread = s.unread || [];
@@ -2220,9 +2240,9 @@ details.gloss-section > * + * { margin-top: 10px; }
       '3. SCRIPTURE: the speaker quotes Bible verses, usually after a reference ("Verse one", "Job 2:4", "Isaiah 3 verses two through four"). Inside a quoted verse fix ONLY misheard words ("the land of us" to "the land of Uz"); change nothing else — not wording, order, capitalization, or punctuation, even where it looks wrong. Translations read oddly on purpose. The speaker quotes the NIV, sometimes the ESV: never change a quotation to match a verse. If one matches neither translation in meaning or a key word, leave it and report it in a Q row.\n' +
       '4. Flag any sentence that still makes no sense after your edits, with your best guess at what is wrong.\n' +
       // SOURCE-OF-TRUTH 4.9. Sent only for a guide that has a written script, so no other call pays for it (4.6).
-      (hasWritten ? '5. WRITTEN SCRIPT: what the teacher wrote before recording is given below for reference. It was not read out word for word, so NEVER change the transcript to match it. ' +
-        'Use it only as evidence for a fix rules 1 to 3 already allow: a misheard word or name, a question mark where a question was meant, a comma, where a sentence or a quotation ends. End the row of an edit it supports with one more field: script. ' +
-        'Where the transcript looks wrong against it in another way — a word dropped or misheard as a different-sounding word, NOT the speaker rewording — still give the edit, ending in script; the page lists it as a suggestion and leaves the transcript as spoken.\n' : '') +
+      (hasWritten ? '5. WRITTEN SCRIPT: what the teacher wrote before recording is given below. It was not read out word for word, so NEVER change the transcript to match it. ' +
+        'Use it only as evidence for a fix rules 1 to 3 allow: a misheard word or name, a question mark, a comma, where a sentence or a quotation ends. Where the transcript matches it word for word and is punctuated the same way, keep that punctuation. End the row of an edit it supports with one more field: script. ' +
+        'Where the transcript looks wrong against it in another way — a word dropped or misheard, NOT the speaker rewording — still give the edit, ending in script; the page only lists it as a suggestion.\n' : '') +
       '\n';
   }
 
@@ -2609,6 +2629,164 @@ details.gloss-section > * + * { margin-top: 10px; }
       delete e.gloss;
     });
     return { ok: ok, held: held };
+  }
+
+  /* ------------------------------------------------------------------
+     The written script settles punctuation — SOURCE-OF-TRUTH 4.9.
+
+     Where the teacher said a passage as it was written, the written
+     script shows how it is punctuated. So where the transcript has the
+     script's words on both sides of a mark, and already has the mark the
+     script has, a change the edit pass proposes to that mark is not made.
+     It is listed as a suggestion instead.
+
+     This only ever leaves the transcript's own punctuation in place. It
+     never moves the transcript toward the script, and it never touches a
+     word: whenever anything is in doubt it says nothing, and the edit is
+     made as the edit pass gave it.
+     ------------------------------------------------------------------ */
+
+  var SCRIPT_KEPT = 'script-kept';     // the kind of a suggestion row that was not applied for this reason
+  var SCRIPT_WORDS_EACH_SIDE = 3;      // how many words before a mark, and after it, must be the same in both texts
+  var SCRIPT_KEPT_NOTE = 'the written script punctuates this the way the transcript already does';
+
+  // The words of a text in order, each with where it starts and ends. An apostrophe inside a word is part of it, and so
+  // is an accent typed as its own character: a mark is never put between a letter and its accent.
+  function wordsWithPlaces(text) {
+    var out = [], re = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['’][\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*/gu, m;
+    while ((m = re.exec(text))) out.push({ key: m[0].toLowerCase().replace(/['’]/g, ''), text: m[0], start: m.index, end: m.index + m[0].length });
+    return out;
+  }
+  // The marks between two words that shape the sentence. A hyphen counts as a dash when there is a space in the gap
+  // ("a point - so", "a point- so"); with no space it joins a word ("so-called") and is not one. Apostrophes,
+  // quotation marks, brackets and spacing are not among them: the written script is not asked about those.
+  function marksIn(gap) { return /\s/.test(gap) ? /\.{3,}|-+|[.,;:?!…—–]/g : /\.{3,}|--+|[.,;:?!…—–]/g; }
+  function sentenceMarks(gap) {
+    gap = String(gap);
+    return (gap.match(marksIn(gap)) || []).map(function (m) { return m[0] === '.' && m.length > 1 ? '…' : /^[-–—]/.test(m) ? '—' : m; }).join('');
+  }
+  function withoutMarks(gap) { return String(gap).replace(marksIn(gap), ''); }
+  // What the written script has between two of its words: its marks, '' when the two words simply follow each other
+  // with a space between, or null when the script says nothing either way. A line that ends with no mark (a heading,
+  // a list item, a line broken for the eye), a tab or a table bar, a bracket or a quotation mark with no mark beside
+  // it: none of those shows that the sentence runs straight on, so none of them settles anything.
+  function scriptMarks(gap) {
+    var brk = gap.search(/[\n\r\u000b\f\u2028\u2029]/), marks = sentenceMarks(brk === -1 ? gap : gap.slice(0, brk));
+    if (marks) return marks;
+    return /^[ \u00a0]+$/.test(gap) ? '' : null;
+  }
+  function startsCapital(word) { var c = word.charAt(0); return c !== c.toLowerCase(); }
+  function wordsKey(words, at) {
+    var keys = [];
+    for (var i = at - SCRIPT_WORDS_EACH_SIDE; i < at + SCRIPT_WORDS_EACH_SIDE; i++) keys.push(words[i].key);
+    return keys.join(' ');
+  }
+  // The check for one written script: handed to applyEdits, which calls it for each edit where it lands.
+  // `text` is the transcript as it stands, `hit` the stretch the edit replaces, `repl` what it would put there.
+  // Returns null when it has nothing to say; { supported: true } when every mark the edit changes becomes the mark
+  // the written script has; or { replace, held } when some of the transcript's marks are to stay as they are.
+  function scriptPunctuation(writtenText) {
+    writtenText = String(writtenText || '');
+    var N = SCRIPT_WORDS_EACH_SIDE, index = null;
+    function build() {
+      var words = wordsWithPlaces(writtenText);
+      index = Object.create(null);
+      for (var j = N; j + N <= words.length; j++) {
+        var key = wordsKey(words, j);
+        (index[key] = index[key] || []).push({ marks: scriptMarks(writtenText.slice(words[j - 1].end, words[j].start)), cap: startsCapital(words[j].text) });
+      }
+    }
+    return function (text, hit, repl) {
+      if (!index) build();
+      // The stretch to look at: the edit, and a few whole words on either side of it.
+      var REACH = 240, from = Math.max(0, hit.start - REACH), to = Math.min(text.length, hit.end + REACH);
+      var lead = wordsWithPlaces(text.slice(from, hit.start)), tail = wordsWithPlaces(text.slice(hit.end, to));
+      if (from > 0) lead.shift();                                        // the first may be half a word
+      if (to < text.length) tail.pop();                                  // and so may the last
+      lead = lead.slice(-(N + 1)); tail = tail.slice(0, N + 1);
+      var ws = lead.length ? from + lead[0].start : hit.start, we = tail.length ? hit.end + tail[tail.length - 1].end : hit.end;
+      var before = text.slice(ws, hit.start), after = text.slice(hit.end, we);
+      var T = text.slice(ws, we), R = before + repl + after;
+      var tw = wordsWithPlaces(T), rw = wordsWithPlaces(R), n = tw.length, i;
+      // Word for word, the edit must leave as many words as it found: then each gap in the one text is the same gap in
+      // the other. A word may be respelled (a mishearing put right, a number put in digits); a word added, dropped,
+      // joined or split is not this check's business.
+      if (!n || n !== rw.length) return null;
+
+      var keep = {}, kept = 0, changed = 0, backed = 0;
+      // A mark changed before the first word or after the last is never looked at, so nothing can be claimed for the edit.
+      if (sentenceMarks(T.slice(0, tw[0].start)) !== sentenceMarks(R.slice(0, rw[0].start))) changed += 1;
+      if (sentenceMarks(T.slice(tw[n - 1].end)) !== sentenceMarks(R.slice(rw[n - 1].end))) changed += 1;
+      for (i = 1; i < n; i++) {
+        var gapT = T.slice(tw[i - 1].end, tw[i].start), gapR = R.slice(rw[i - 1].end, rw[i].start);
+        var markT = sentenceMarks(gapT), markR = sentenceMarks(gapR);
+        if (markT === markR) continue;
+        changed += 1;
+        // Inside a number or a reference ("3:16", "1,000"): left to the reference rules.
+        if (/\d$/.test(tw[i - 1].key) && /^\d/.test(tw[i].key) && (!/\s/.test(gapT) || !/\s/.test(gapR))) continue;
+        if (i < N || i + N > n) continue;                                // too close to the start or the end to be sure of the place
+        // The words as the edit leaves them are looked for first: a mishearing put right is how the teacher wrote it.
+        var seen = index[wordsKey(rw, i)] || index[wordsKey(tw, i)];
+        if (!seen) continue;                                             // the script does not have these words: the teacher ad-libbed
+        var capT = startsCapital(tw[i].text);
+        // The same mark, and the next word starting the same way: a capital in the script where the transcript has a
+        // small letter is a sentence starting there, whatever the marks say.
+        if (seen.every(function (m) { return m.marks === markT && m.cap === capT; })) { keep[i] = true; kept += 1; }
+        else if (seen.every(function (m) { return m.marks === markR; })) backed += 1;
+      }
+      var claim = changed && backed === changed ? { supported: true } : null;
+      if (!kept) return claim;
+
+      // Put the edit together again with the marks that stay. `gaps` and `words` are the pieces as they will stand.
+      var gaps = [''], words = [rw[0].text], squash = function (s) { return s.replace(/\s+/g, ''); };
+      for (i = 1; i < n; i++) {
+        var gT = T.slice(tw[i - 1].end, tw[i].start), gR = R.slice(rw[i - 1].end, rw[i].start);
+        if (keep[i]) {
+          var restT = withoutMarks(gT), restR = withoutMarks(gR);
+          if (squash(restT) === squash(restR)) {
+            // The mark was all the edit changed here: the gap stays exactly as the transcript had it, and so does the
+            // capital or small letter of the next word, which went with the mark.
+            var was = tw[i].text.charAt(0), now = rw[i].text.charAt(0);
+            gaps.push(gT); words.push(was.toLowerCase() === now.toLowerCase() ? was + rw[i].text.slice(1) : rw[i].text);
+            continue;
+          }
+          // The edit also put something else here (a quotation mark, say). That is still put in, without the edit's mark.
+          if (!sentenceMarks(gT)) { gaps.push(restR.replace(/ {2,}/g, ' ')); words.push(rw[i].text); continue; }
+          if (!/\S/.test(restT)) { gaps.push(gT.replace(/\s+$/, '') + restR.replace(/ {2,}/g, ' ')); words.push(rw[i].text); continue; }
+          keep[i] = false; kept -= 1;                                    // the two cannot be told apart safely: the edit is made as given here
+        }
+        gaps.push(gR); words.push(rw[i].text);
+      }
+      if (!kept) return null;
+      var out = R.slice(0, rw[0].start);
+      for (i = 0; i < n; i++) out += gaps[i] + words[i];
+      out += R.slice(rw[n - 1].end);
+      if (out.length < before.length + after.length || out.slice(0, before.length) !== before || out.slice(out.length - after.length) !== after) return null;
+      var replace = out.slice(before.length, out.length - after.length);
+      if (wordingKey(replace) !== wordingKey(repl)) return null;         // it may leave marks alone; it may never change a word
+      // Nor may it leave a mark that neither the transcript nor the edit had.
+      var ow = wordsWithPlaces(out);
+      if (ow.length !== n) return null;
+      for (i = 1; i < n; i++) {
+        var mark = sentenceMarks(out.slice(ow[i - 1].end, ow[i].start));
+        if (ow[i].text.slice(1) !== rw[i].text.slice(1)) return null;
+        if (mark !== sentenceMarks(T.slice(tw[i - 1].end, tw[i].start)) && mark !== sentenceMarks(R.slice(rw[i - 1].end, rw[i].start))) return null;
+      }
+      // The row a reader sees for each mark that stayed: the passage as it now stands, a word further out on each side,
+      // and beside it the same passage with the mark the edit pass suggested.
+      function passage(a, b, at, gap, word) {
+        var s = '';
+        for (var k = a; k <= b; k++) s += (k > a ? (k === at ? gap : gaps[k]) : '') + (k === at ? word : words[k]);
+        return s;
+      }
+      var held = [];
+      for (i = 1; i < n; i++) {
+        if (!keep[i]) continue;
+        var a = Math.max(0, i - 2), b = Math.min(n - 1, i + 1);
+        held.push({ find: passage(a, b, -1), replace: passage(a, b, i, R.slice(rw[i - 1].end, rw[i].start), rw[i].text), kind: SCRIPT_KEPT, note: SCRIPT_KEPT_NOTE });
+      }
+      return { replace: replace, held: held };
+    };
   }
 
   function cleanMisquotes(list) {
@@ -3062,8 +3240,9 @@ details.gloss-section > * + * { margin-top: 10px; }
       var before = answerFromRows(keptAll), after = answerFromRows(parsed.rows);
       before.edits.concat(after.edits).forEach(function (e) { if (!written || e.source !== 'script') delete e.source; });
       var g1 = guardEdits(before.edits, prepared), g2 = guardEdits(after.edits, prepared);                // 4.1: only what keeps the speaker's words
-      var r1 = applyEdits(prepared.slice(0, plan.at), g1.ok), r2 = applyEdits(prepared.slice(plan.at), g2.ok);
-      var changed = r1.applied.concat(r2.applied), unplaced = r1.unapplied.concat(r2.unapplied), held = g1.held.concat(g2.held);
+      var review = written ? scriptPunctuation(written.text) : null;                                      // 4.9: punctuation the written script already agrees with stays
+      var r1 = applyEdits(prepared.slice(0, plan.at), g1.ok, review), r2 = applyEdits(prepared.slice(plan.at), g2.ok, review);
+      var changed = r1.applied.concat(r2.applied), unplaced = r1.unapplied.concat(r2.unapplied), held = g1.held.concat(g2.held), kept = r1.held.concat(r2.held);
       changed.forEach(function (e) { if (e.source === 'script') e.note = (e.note ? e.note + ' — ' : '') + 'supported by the written script'; });
       var applied = local.concat(changed);
       var text = endSentences(fixCapitals(applyJoins(r1.text + r2.text, before.joins.concat(after.joins), applied, prepared), applied), applied);
@@ -3079,13 +3258,14 @@ details.gloss-section > * + * { margin-top: 10px; }
       });
       if (unplaced.length > 2) summary += ' ' + unplaced.length + ' suggested changes could not be placed and are listed below for a hand check — Redo this one if that seems like too many.';
       if (held.length) summary += ' ' + held.length + ' suggested change' + plural(held.length) + ' would have altered the speaker’s words and ' + (held.length === 1 ? 'was' : 'were') + ' not applied — listed below.';
+      if (kept.length) summary += ' ' + kept.length + ' suggested punctuation change' + plural(kept.length) + ' ' + (kept.length === 1 ? 'was' : 'were') + ' not applied, because the written script punctuates the passage the way the transcript already does — listed below.';
       if (unreadable.length) summary += ' ' + unreadable.length + ' line' + plural(unreadable.length) + ' of the answer could not be read and ' + (unreadable.length === 1 ? 'was' : 'were') + ' not applied — listed below.';
       if (writtenNote) summary += ' ' + writtenNote;
       // 4.4: a guide put together from more than one answer says so. The editor sometimes goes back for a fix it had
       // passed; an answer that stopped may not have got to one, and the call that carried on never saw that part.
       if (plan.part > 1) summary += ' The answer came in ' + plan.part + ' parts, because an earlier call stopped part-way.';
       if (written) { var probe = Object.create(s); probe.verses = verses; noteWrittenRefs(probe, written.text); }   // 4.10: the reference the teacher wrote down
-      att.applied = changed.length; att.held = held.length; att.unplaced = unplaced.length; att.unreadable = unreadable.length;
+      att.applied = changed.length; att.held = held.length + kept.length; att.unplaced = unplaced.length; att.unreadable = unreadable.length;
 
       // Everything is worked out. Only now is the guide touched, so a fault anywhere above leaves it exactly as it was (4.5).
       clearApproval(s);                                                                    // new text is an Edited Transcript until a person approves it
@@ -3093,7 +3273,7 @@ details.gloss-section > * + * { margin-top: 10px; }
       s.edits = applied; s.unapplied = unplaced;
       s.misheard = applied.filter(function (e) { return e.kind === 'misheard'; }).map(function (e) { return { heard: e.find, likely: e.replace, note: e.note }; });
       s.nonsensical = nonsense; s.verses = verses; s.method = 'edits';
-      s.suggested = held; s.misquotes = misquotes; delete s.handDraft;
+      s.suggested = held.concat(kept); s.misquotes = misquotes; delete s.handDraft;
       s.unread = unreadable.slice(0, UNREADABLE_MAX).map(function (t) { return { text: t }; });
       s.writtenUsed = written ? { id: String(written.id || ''), title: String(written.title || '') } : null;
       s.partial = null;

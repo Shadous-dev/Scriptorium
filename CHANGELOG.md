@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.10.0 — the written script settles punctuation the transcript already has right (2026-12-07)
+
+`SOURCE-OF-TRUTH.md` was amended first, in its own commit (4.9).
+
+Not published yet.
+
+What happened
+- A few times the edit pass changed a mark and the meaning of the sentence went with it: "he's making a point. So in verse 11" became "he's making a point, so in verse 11". The teacher's written script had the sentence the way the transcript did.
+
+What changed
+- **Where the transcript follows the written script word for word and is punctuated the same way, that punctuation stays.** The page checks each change the edit pass proposes against the written script. If the three words before a mark and the three after it are the same in both, and the transcript already has the mark the script has, the change to that mark is not made. The rest of the same edit is still made.
+- **What was left alone is listed.** The card has a new block, "Punctuation left as it was — the written script has it the same way", with the passage and the mark that was suggested. The summary counts them. If a suggestion is right after all, make it with Edit by hand.
+- **Where the transcript differs from the script, nothing changes.** An ad-lib, a passage the script punctuates differently, a passage the script has twice in two ways, a line in the script that ends with no mark, an aside the script sets in brackets, a word the script starts with a capital where the transcript has a small letter: the check says nothing, and the suggestion is made as before.
+- **It covers the marks that shape a sentence**: full stop, comma, semicolon, colon, question mark, exclamation mark, dash. Hyphens, apostrophes, quotation marks and capitals in names are not settled by the script.
+- **A change the script backs is marked by the page itself.** Where the edit pass changes a mark to the one the written script has at that place, the row says "supported by the written script" whether or not the edit pass said so.
+- **The edit pass is told the rule too**, in the instructions sent with a written script. They are no longer than before.
+- The check only ever leaves the transcript's own punctuation in place. It never moves the transcript toward the script and never touches a word; a test tries 400 random cases to hold that.
+- **"No mark" counts as punctuation too.** Where the transcript and the script both run straight on between two words, a comma or full stop the edit pass wants to add there is not added. A script that leaves out commas a reader would expect ("Welcome back my friends") will hold those commas back; they are listed, so they can be made by hand.
+
+Found by trying to break it, and fixed before this was committed
+- Three reviewers were set to break the first version, each from a different side. They found 19 cases, all with made-up text. The serious ones: a comma could land between a letter and an accent typed as its own character; a dash typed as a hyphen between spaces was left standing beside the mark that stayed; a full stop that stayed could move inside the bracket or quotation mark before it; a capital that came with a mark could be left behind when the mark was not made; lines a PDF had run together read as "the script has no mark here"; and a row could say the script supported it when one of its marks had never been looked at. Each is now a test.
+
+Not covered
+- A mark within three words of the very start or end of the transcript is not checked: there are too few words to be sure of the place.
+- Where one text spells a word differently from the other within three words of the mark ("verse eleven" against "verse 11", "Jesus's" against "Jesus'"), the words do not match and the check says nothing.
+- An edit that adds, drops, joins or splits a word is not checked. One that respells a word (a mishearing put right, a number put in digits) is.
+- A guide with no written script is edited exactly as before.
+
+Checked before publishing
+- The test suite, with a new file, `test/script-punctuation.test.js`.
+- Not tried on the live page with a real guide.
+
 ## 1.9.0 — a trash can that asks, three days to change your mind, and Testament folders (2026-12-03)
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (4.5). None of this calls Claude. The artifact's connector list does not change.

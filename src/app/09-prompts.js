@@ -34,9 +34,9 @@
       '3. SCRIPTURE: the speaker quotes Bible verses, usually after a reference ("Verse one", "Job 2:4", "Isaiah 3 verses two through four"). Inside a quoted verse fix ONLY misheard words ("the land of us" to "the land of Uz"); change nothing else — not wording, order, capitalization, or punctuation, even where it looks wrong. Translations read oddly on purpose. The speaker quotes the NIV, sometimes the ESV: never change a quotation to match a verse. If one matches neither translation in meaning or a key word, leave it and report it in a Q row.\n' +
       '4. Flag any sentence that still makes no sense after your edits, with your best guess at what is wrong.\n' +
       // SOURCE-OF-TRUTH 4.9. Sent only for a guide that has a written script, so no other call pays for it (4.6).
-      (hasWritten ? '5. WRITTEN SCRIPT: what the teacher wrote before recording is given below for reference. It was not read out word for word, so NEVER change the transcript to match it. ' +
-        'Use it only as evidence for a fix rules 1 to 3 already allow: a misheard word or name, a question mark where a question was meant, a comma, where a sentence or a quotation ends. End the row of an edit it supports with one more field: script. ' +
-        'Where the transcript looks wrong against it in another way — a word dropped or misheard as a different-sounding word, NOT the speaker rewording — still give the edit, ending in script; the page lists it as a suggestion and leaves the transcript as spoken.\n' : '') +
+      (hasWritten ? '5. WRITTEN SCRIPT: what the teacher wrote before recording is given below. It was not read out word for word, so NEVER change the transcript to match it. ' +
+        'Use it only as evidence for a fix rules 1 to 3 allow: a misheard word or name, a question mark, a comma, where a sentence or a quotation ends. Where the transcript matches it word for word and is punctuated the same way, keep that punctuation. End the row of an edit it supports with one more field: script. ' +
+        'Where the transcript looks wrong against it in another way — a word dropped or misheard, NOT the speaker rewording — still give the edit, ending in script; the page only lists it as a suggestion.\n' : '') +
       '\n';
   }
 

@@ -42,6 +42,8 @@ jobs:
         run: node test/export.test.js
       - name: Every guide says whether a written script was used
         run: node test/script-status.test.js
+      - name: Punctuation the written script agrees with is left alone
+        run: node test/script-punctuation.test.js
       - name: Deleted guides and books wait three days and can be put back
         run: node test/recently-deleted.test.js
       - name: The front page's Testament folders

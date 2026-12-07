@@ -83,10 +83,17 @@
       '<p class="detail-note">Left exactly as spoken. Checked against the NIV and ESV from memory, not looked up — confirm before raising it.</p><ul class="flag-list">' +
       misquotes.map(function (q) { return '<li><span class="mono flag-quote">“' + esc(q.said) + '”</span><span class="flag-issue">' + (q.reference ? esc(q.reference) + ' reads: ' : 'The verse reads: ') + esc(q.verse || 'not given') + '</span></li>'; }).join('') +
       '</ul></div>' : '';
-    var suggestedHtml = suggested.length ?
+    // 4.9: a mark the written script already agrees with is left alone, and that is a different reason from changing the speaker's words.
+    var scriptKept = suggested.filter(function (e) { return e && e.kind === SCRIPT_KEPT; });
+    suggested = suggested.filter(function (e) { return !e || e.kind !== SCRIPT_KEPT; });
+    var suggestedHtml = (suggested.length ?
       '<div class="detail-block"><h4>Suggested but not applied — it would change the speaker’s words</h4>' +
       '<p class="detail-note">The transcript still reads as spoken. If one of these is right, make it with Edit by hand.</p>' +
-      changeTable(suggested, 'Transcript says', 'Suggested', true) + '</div>' : '';
+      changeTable(suggested, 'Transcript says', 'Suggested', true) + '</div>' : '') +
+      (scriptKept.length ?
+      '<div class="detail-block"><h4>Punctuation left as it was — the written script has it the same way</h4>' +
+      '<p class="detail-note">Here the transcript follows the written script word for word and is punctuated as the teacher wrote it, so the suggested change was not made. If one of these is right after all, make it with Edit by hand.</p>' +
+      changeTable(scriptKept.map(function (e) { return { find: e.find, replace: e.replace }; }), 'Transcript says', 'Suggested', true) + '</div>' : '');
     var handHtml = handRows.length ? '<div class="detail-block"><h4>Changed by hand</h4>' + changeTable(handRows.map(function (r) { return { find: r.find, replace: r.replace, note: /^reference/.test(r.note || '') ? r.note : '' }; }), 'Before', 'After') + '</div>' : '';
     // 4.13: a line of the answer that came back damaged costs that line, and the card says so.
     var unread = s.unread || [];

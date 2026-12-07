@@ -395,6 +395,7 @@ test/
   many-files.test.js       checks each kind of file and bringing in many at once
   export.test.js           checks the PDF and web-page downloads: every word in order, and a well-formed PDF
   script-status.test.js    checks the badge and count that say whether a written script was used (4.9)
+  script-punctuation.test.js  checks that punctuation the written script agrees with is left alone, and that no word ever changes (4.9)
   recently-deleted.test.js checks the trash can's question, Recently deleted, Put back and the three days (4.5)
   library-shelves.test.js  checks the front page's Old Testament, New Testament and Other folders
   drive-folder.test.js     checks sending a book's files to one Google Drive folder (4.11)
@@ -494,6 +495,7 @@ was published from. `git show v1.0.0:dist/index.html` gets you back to it.
 
 | Tag | What it is |
 |---|---|
+| `v1.10.0` | Where the transcript follows the written script word for word and is punctuated the same way, the edit pass no longer changes that punctuation: the suggestion is listed and the transcript is left as it was. |
 | `v1.9.0` | The delete control on a guide is a trash can that asks first. Deleted guides and books, and a cleared book, wait three days in Recently deleted with Put back. The front page groups books under Old Testament, New Testament and Other. Published 2026-12-03. |
 | `v1.8.3` | Every try sends the written script assigned to the guide: the lighter retry of 1.8.1 and 1.8.2 is gone. The card of an edited guide says plainly when its edit ran without the script assigned now. |
 | `v1.8.2` | The edit pass moves from the quick model to the balanced one, because the quick one ran out of its time on about half the guides. The lighter retry now survives a stopped try. |

@@ -38,19 +38,32 @@
   }
 
   // Apply the editor's find/replace list in order. Edits that cannot be placed are returned separately.
-  function applyEdits(raw, edits) {
-    var text = raw, cursor = 0, applied = [], unapplied = [];
+  // `review`, when given, looks at each edit where it lands before it is made (scriptPunctuation in 10-edit-pipeline.js, 4.9).
+  // It may hand back a replacement that leaves some of the transcript's punctuation as it was, with a row for each mark
+  // it kept: those come back in `held`. A fault in it costs nothing: the edit is then made as it was given.
+  function applyEdits(raw, edits, review) {
+    var text = raw, cursor = 0, applied = [], unapplied = [], held = [];
     (edits || []).forEach(function (e) {
       var find = String((e && e.find) || ''), repl = String((e && e.replace) || '');
       if (!find || find === repl) return;
       var hit = locate(text, find, cursor, false);
       if (!hit) { unapplied.push({ find: find, replace: repl, kind: String((e && e.kind) || 'grammar'), note: String((e && e.note) || '') }); return; }
+      var source = e && e.source === 'script' ? 'script' : '';
+      if (review) {
+        var verdict = null;
+        try { verdict = review(text, hit, repl); } catch (err) { console.warn('Scriptorium: the written script could not be checked against this edit', err); }
+        if (verdict && verdict.supported) source = 'script';
+        if (verdict && verdict.held && verdict.held.length && typeof verdict.replace === 'string') {
+          held = held.concat(verdict.held); repl = verdict.replace;
+          if (repl === text.slice(hit.start, hit.end)) { cursor = hit.end; return; }     // nothing of the edit is left to make
+        }
+      }
       text = text.slice(0, hit.start) + repl + text.slice(hit.end);
       cursor = hit.start + repl.length;
       applied.push({ find: find, replace: repl, kind: String((e && e.kind) || 'grammar'), note: String((e && e.note) || '') });
-      if (e && e.source === 'script') applied[applied.length - 1].source = 'script';     // 4.9: a change the written script supported says so
+      if (source === 'script') applied[applied.length - 1].source = 'script';            // 4.9: a change the written script supported says so
     });
-    return { text: text, applied: applied, unapplied: unapplied };
+    return { text: text, applied: applied, unapplied: unapplied, held: held };
   }
 
   /* ------------------------------------------------------------------
