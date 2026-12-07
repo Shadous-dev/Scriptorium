@@ -4,7 +4,7 @@
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (4.9).
 
-Not published yet.
+Published 2026-12-07. To go back: publish `dist/index.html` from the tag `v1.9.0`, which is byte for byte what was live before.
 
 What happened
 - A few times the edit pass changed a mark and the meaning of the sentence went with it: "he's making a point. So in verse 11" became "he's making a point, so in verse 11". The teacher's written script had the sentence the way the transcript did.
