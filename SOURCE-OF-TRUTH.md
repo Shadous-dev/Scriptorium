@@ -219,7 +219,22 @@ The written script may:
   where a question was meant, a comma, where a sentence ends, quotation marks;
 - show that a verse was quoted as the teacher intended, or raise it for the
   teacher when it was not (4.2);
-- give the reference the teacher wrote down (4.10).
+- give the reference the teacher wrote down (4.10);
+- settle the punctuation of a passage the teacher said as written. Where the
+  transcript follows the written script word for word, and is already
+  punctuated there as the script is, that punctuation stays. A change the
+  edit pass proposes to it is not applied: it is listed as a suggestion that
+  says the written script punctuates the passage as the transcript does.
+
+That last check is the page's own and does not rely on the edit pass
+behaving. It covers the marks that shape a sentence: the full stop, comma,
+semicolon, colon, question mark, exclamation mark, and dash. It applies only
+where the three words before the mark and the three after it are the same in
+the transcript and in the written script, and every place the script has
+those words agrees. Where the teacher ad-libbed, or the script is punctuated
+differently from the transcript, the check says nothing and the edit pass's
+change stands. It never moves the transcript toward the script: it only
+leaves the transcript's own punctuation as it was.
 
 It may not put a word into the transcript, take one out, or change their
 order. Where the written script and the transcript differ in a way 4.1 does
@@ -363,7 +378,9 @@ tool. The instructions cover, in this order of priority:
    the ESV. Reported, never corrected (4.2).
 6. **The written script** — when the guide has one, it is given as a
    reference: evidence for a mishearing, for a question mark, and for where a
-   sentence or a quotation ends. Never a text to copy (4.9).
+   sentence or a quotation ends. Where the transcript follows it word for
+   word and is punctuated the same way, that punctuation is left alone.
+   Never a text to copy (4.9).
 
 The page does the mechanical work locally, before the text is sent, so the
 prompt never has to ask for it and the answer never has to carry it:
