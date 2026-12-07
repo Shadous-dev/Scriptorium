@@ -230,10 +230,15 @@ That last check is the page's own and does not rely on the edit pass
 behaving. It covers the marks that shape a sentence: the full stop, comma,
 semicolon, colon, question mark, exclamation mark, and dash. It applies only
 where the three words before the mark and the three after it are the same in
-the transcript and in the written script, and every place the script has
-those words agrees. Where the teacher ad-libbed, or the script is punctuated
-differently from the transcript, the check says nothing and the edit pass's
-change stands. It never moves the transcript toward the script: it only
+the transcript and in the written script, the word after the mark starts the
+same way in both (a capital or a small letter), and every place the script
+has those words agrees. Where the teacher ad-libbed, or the script is
+punctuated differently from the transcript, the check says nothing and the
+edit pass's change stands. A line of the script that ends with no mark, a
+bracket, or a quotation mark with no mark beside it does not show that the
+sentence runs straight on, and settles nothing. A row is said to be supported
+by the written script only when every mark it changes becomes the mark the
+script has. It never moves the transcript toward the script: it only
 leaves the transcript's own punctuation as it was.
 
 It may not put a word into the transcript, take one out, or change their
