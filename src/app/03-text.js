@@ -108,6 +108,16 @@
     return '"' + inner + '"';
   }
 
+  // SOURCE-OF-TRUTH 6: a verse read in part, where the teacher stopped in the middle of a sentence, closes with three
+  // periods in place of the comma it stopped on: "We know that we have come to know him if..." A quotation that ends
+  // on a full stop, a question mark or an exclamation mark is left as it is. Part of the layout only: the saved
+  // transcript does not carry the periods.
+  function trailOff(quoted) {
+    var m = String(quoted).match(/^([\s\S]*?)([\s.,;:!?…—–-]*)((?:['’]?")?)$/);
+    if (!m || !m[1] || /[.!?]/.test(m[2])) return quoted;
+    return m[1] + '...' + m[3];
+  }
+
   function isUncertain(v) { return v.confidence === 'low' || !v.canonical; }
 
   // Where a verse sits in the corrected text. New results carry two short anchors (the first
@@ -177,6 +187,7 @@
       // turn any double quotes still inside it into single quotes for the speech within the verse,
       // then wrap the whole verse in one clean pair of double quotes.
       inner = normalizeVerseQuotes(inner);
+      if (h.verse.partial === true) inner = trailOff(inner);
       blocks.push({ type: 'verse', text: inner, ref: refLabel(h.verse), uncertain: isUncertain(h.verse), note: String(h.verse.note || ''), index: h.index });
       pos = h.end;
     });

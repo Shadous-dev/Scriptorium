@@ -44,6 +44,8 @@ jobs:
         run: node test/script-status.test.js
       - name: Punctuation the written script agrees with is left alone
         run: node test/script-punctuation.test.js
+      - name: Numbers in digits, numbered books, and verses read in part
+        run: node test/numbers.test.js
       - name: Deleted guides and books wait three days and can be put back
         run: node test/recently-deleted.test.js
       - name: The front page's Testament folders

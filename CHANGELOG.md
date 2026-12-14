@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.12.0 — numbers in digits, numbered books, and verses read in part (2026-12-14)
+
+`SOURCE-OF-TRUTH.md` was amended first, in its own commit (5, 6, 4.9).
+
+Not published yet. To go back: publish `dist/index.html` from the tag `v1.11.0`.
+
+What happened
+- In a guide on 1 John the teacher listed ten verses as bare pairs of numbers, each followed by the opening words of the verse: "Two three, 'We know that…,' two five, …". None of the references was written in digits and none of the quotations was set off as a verse.
+- Three things stopped it. The rule said "other numbers stay as spoken", and "two three" has no book, "chapter" or "verse" in it. The page's own check treated "two three" to "2:3", "forty-five thousand" to "45,000" and "First John" to "1st John" as changes to the speaker's words and held them back. And a quotation meant a whole verse, so the opening half of one did not count.
+
+What changed
+- **Every number that is said is written in digits**: `10 verses`, `45,000`, `3 days`. The page does this itself, after the edit pass, so no number can be missed and the edit pass spends no rows on it. Each distinct change is a row in the change table, and the summary counts them.
+- **What stays a word**: the word "one" by itself ("no one", "one day"), which is a digit only in a reference, in a larger number, after "number", and beside another number ("1 or 2", "1, 2, 3"); ordinals ("first grade", "the twentieth time"); a number with a capital inside a sentence, which is part of a name ("the Twelve"); fractions and words that are not a count ("hundreds", "a dozen"); and everything inside quotation marks or a quoted verse, which stays as the Bible prints it ("forty days").
+- **A chapter and verse said as a bare pair is a reference.** Where "two three" comes right before a verse the edit pass placed at chapter 2, verse 3, the page writes `2:3` itself. The edit pass is told the rule too, for a pair with no verse after it.
+- **Numbered books**: `1st John`, `2nd Timothy` on their own or before the word "chapter"; `1 John 2:3` with the chapter straight after, and in the reference after a quotation. Never "First John". The page writes the ones it can be sure of; "at first John refused" and "in Acts 2 Peter stands up" are left alone, and the edit pass has the rule for the rest.
+- **A verse read in part is set off like any other**, with its reference. The edit pass marks it with a new row, `P`. Where the teacher stopped in the middle of a sentence the quotation closes with three periods in place of the comma: `"We know that we have come to know him if..." (1 John 2:3)`. The periods are layout, like the reference: the saved transcript and the captions do not carry them.
+- **The written script never holds a reference back.** A script that spells "two three" in words no longer strips the colon from `2:3` (the 1.10.0 punctuation rule left "2 3").
+- **The page's own check lets these through**: a number in words and the same number in digits are the same wording, including thousands, "a hundred", a numbered book, and two numbers said back to back that are one number ("nineteen eighty-four" as 1984, "Psalm one nineteen" as Psalm 119). A different number is still held back.
+- Two numbers said back to back with no verse after them ("three twenty-four", "nine thirty") are left as spoken unless the edit pass settles them: they may be a reference, a year or a time.
+
+What it does not do
+- A quotation that ends on a full stop gets no three periods, even where the verse goes on. The page carries no Bible to check that against, and Descript often puts a full stop where a teacher paused.
+- Nothing is added where a quotation starts partway into a verse.
+- Guides already edited are not changed. Edit a guide again to give it these rules.
+- The instructions sent with every guide are 664 characters longer.
+
+Tests
+- `test/numbers.test.js` (24): the number rules, what stays a word, quotations left alone, the bare pair, numbered books and what is left for the edit pass, the page's check, the written script, verses read in part, the `P` row, and three runs through the edit pass.
+- `test/edit-rules.test.js`: the instructions say the new rules, and their size is held at the new figure.
+
 ## 1.11.0 — verses read back to back share one reference (2026-12-14)
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (6).

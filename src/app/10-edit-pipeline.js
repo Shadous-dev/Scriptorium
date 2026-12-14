@@ -177,7 +177,190 @@
     else return null;
     return i === t.length ? total : null;
   }
-  function digitsForWords(text) { return String(text).replace(NUM_RE, function (m) { var n = numberFromWords(m); return n == null ? m : String(n); }); }
+
+  /* ------------------------------------------------------------------
+     Numbers as they are said — SOURCE-OF-TRUTH 6. Every number that is
+     said is written in digits, apart from the word "one" by itself,
+     ordinals, names, and anything inside a quotation.
+
+     A number with one right answer is written by the page (writeNumbers,
+     after the answer, when the page knows where the quotations are). One
+     that depends on meaning — two numbers said back to back, which may be
+     a chapter and verse, a year or a time — is the edit pass's, and the
+     wording guard below lets the change through.
+     ------------------------------------------------------------------ */
+
+  var NUM_TEENS = 'thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|ten|eleven|twelve';
+  // 1 to 99; then with hundreds ("three hundred and five", "twelve hundred", "a hundred"); then with thousands
+  // ("forty-five thousand", "two thousand five hundred", "two thousand and five", "a thousand"). "two thousand five"
+  // is left as two numbers: it is as likely a year as a count.
+  var SAID_SMALL = '(?:(?:' + Object.keys(NUM_TENS).join('|') + ')(?:[ -](?:' + NUM_ONES + '))?|' + NUM_TEENS + '|' + NUM_ONES + ')';
+  var SAID_HUND = '(?:(?:' + SAID_SMALL + '|a) hundred(?:(?: and)? ' + SAID_SMALL + ')?)';
+  var SAID_UPTO = '(?:' + SAID_HUND + '|' + SAID_SMALL + ')';
+  var SAID_NUMBER = '(?:(?:' + SAID_UPTO + '|a) thousand(?: and ' + SAID_UPTO + '| ' + SAID_HUND + ')?|' + SAID_UPTO + ')';
+  var SAID_RE = new RegExp('(?<![A-Za-z0-9\'’-])' + SAID_NUMBER + '(?![A-Za-z0-9])', 'gi');
+
+  function numberValue(phrase) {
+    var words = String(phrase).toLowerCase().split(/[\s-]+/), total = 0, cur = 0;
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (w === 'and') continue;
+      if (w === 'a') cur = 1;
+      else if (NUM_UNITS[w]) cur += NUM_UNITS[w];
+      else if (NUM_TENS[w]) cur += NUM_TENS[w];
+      else if (w === 'hundred') cur = (cur || 1) * 100;
+      else if (w === 'thousand') { total += (cur || 1) * 1000; cur = 0; }
+      else return null;
+    }
+    return total + cur;
+  }
+  function numberDigits(n) { return n < 1000 ? String(n) : String(n).replace(/\B(?=(?:\d{3})+$)/g, ','); }
+  // Every number said in a text, in order: where it is, the words, and what it comes to.
+  function saidNumbers(text) {
+    var out = [], m;
+    SAID_RE.lastIndex = 0;
+    while ((m = SAID_RE.exec(text))) {
+      var value = numberValue(m[0]);
+      if (value != null) out.push({ start: m.index, end: m.index + m[0].length, text: m[0], value: value });
+    }
+    return out;
+  }
+  // For the wording guard: the same text with each number said written in digits, so "forty-five thousand" and
+  // "45,000" are the same wording, and "two three" and "2:3" are.
+  function digitsForWords(text) { return String(text).replace(SAID_RE, function (m) { var n = numberValue(m); return n == null ? m : String(n); }); }
+
+  // The books that come in a first and a second (and John in a third). "First John" is written 1st John; with its
+  // chapter straight after it, 1 John 2:3.
+  var NUMBERED_BOOKS = 'samuel|kings|chronicles|corinthians|thessalonians|timothy|peter|john';
+  var BOOK_ORDINAL = { first: 1, second: 2, third: 3, '1st': 1, '2nd': 2, '3rd': 3, '1': 1, '2': 2, '3': 3 };
+  var ORDINAL_END = ['', 'st', 'nd', 'rd'];
+  var BOOK_NUM_RE = new RegExp('(?<![A-Za-z0-9\'’-])(first|second|third|1st|2nd|3rd|[123])[ \\t]+(' + NUMBERED_BOOKS + ')(?![A-Za-z0-9\'’-])', 'gi');
+  var BOOK_KEY_RE = new RegExp('(?<![a-z0-9])(?:(first|1st)|(second|2nd)|(third|3rd))(?=\\s+(?:' + NUMBERED_BOOKS + ')(?![a-z]))', 'g');
+  var BOOK_BEFORE_RE = new RegExp('(?:^|[^A-Za-z])(?:' + BOOKS + ')\\.?[ \\t]+$', 'i');
+  var REF_LIST_BEFORE_RE = /(?:^|[^A-Za-z])(?:chapters?|verses?|vv?\.|ch\.)[ \t]+(?:\d+[ \t]*(?:,|and|through|to|or|[-–])[ \t]*)*$/i;
+  var REF_SURE_NEXT_RE = /^,?[ \t]+(?:chapters?|verses?|\d+:\d)/i;
+  var REF_NEXT_RE = new RegExp('^,?[ \\t]+(?:chapters?|verses?|\\d|(?:' + NUM_ANY + ')(?![A-Za-z]))', 'i');
+
+  function sentenceStartsAt(text, at) {
+    var lead = text.slice(0, at).match(/["“'‘(\[]*$/)[0], p = at - lead.length;
+    return p === 0 || text.charAt(p - 1) === '\n' || /[.!?…]["”'’)\]]*[ \t]+$/.test(text.slice(Math.max(0, p - 8), p));
+  }
+
+  // Code writes a numbered book only where it is sure it is one: "First John" in capitals inside a sentence, a book
+  // followed by its chapter, "1 John". "At first John refused" and "First Peter denied him" depend on meaning, and
+  // "in Acts 2 Peter stands up" has a chapter number, not a book's: those are left, and the edit pass has the rule.
+  function fixBookNumbers(text, intoEdits) {
+    var seen = {};
+    return text.replace(BOOK_NUM_RE, function (m, ord, book, offset, whole) {
+      var n = BOOK_ORDINAL[ord.toLowerCase()], rest = whole.slice(offset + m.length), pre = whole.slice(Math.max(0, offset - 48), offset);
+      if (n === 3 && book.toLowerCase() !== 'john') return m;
+      var cited = /^ \d/.test(rest) && !/^ \d+(?:st|nd|rd|th)(?![A-Za-z])/i.test(rest);   // its chapter follows straight on
+      var refNext = REF_NEXT_RE.test(rest);
+      var bookCap = book.charAt(0) !== book.charAt(0).toLowerCase(), ordCap = ord.charAt(0) !== ord.charAt(0).toLowerCase();
+      if (/^[123]$/.test(ord)) {
+        if (/[:\d]$/.test(pre) || REF_LIST_BEFORE_RE.test(pre) || BOOK_BEFORE_RE.test(pre)) return m;   // a chapter or verse number, then a name
+        if (!bookCap && !refNext) return m;                                                              // "those 2 kings"
+      } else if (/^[a-z]+$/i.test(ord)) {
+        // "at first Peter three times denied him": a small "first" is the book only with the word "chapter" or a 2:3 after it.
+        if (!ordCap ? !REF_SURE_NEXT_RE.test(rest) : !(refNext || (bookCap && !sentenceStartsAt(whole, offset)))) return m;
+      }
+      var out = n + (cited ? '' : ORDINAL_END[n]) + ' ' + cap(book);
+      if (out !== m && !seen[m + '>' + out]) { seen[m + '>' + out] = 1; intoEdits.push({ find: m, replace: out, kind: 'reference', note: 'numbered book' }); }
+      return out;
+    });
+  }
+
+  // Where nothing is rewritten: every quoted verse, and anything else in double quotation marks. A quotation
+  // mark with no partner covers the rest of its paragraph — a number left as a word there is the smaller mistake.
+  function quotedSpans(text, verses) {
+    var out = [], cursor = 0;
+    (verses || []).forEach(function (v) {
+      var q = v && verseSpan(text, v, cursor);
+      if (q) { out.push([q.start, q.end]); cursor = Math.max(cursor, q.end); }
+    });
+    var open = -1, re = /["“”]|\n[ \t]*\n/g, m;
+    while ((m = re.exec(text))) {
+      if (m[0].length > 1) { if (open !== -1) out.push([open, m.index]); open = -1; }
+      else if (open === -1) open = m.index;
+      else { out.push([open, m.index + 1]); open = -1; }
+    }
+    if (open !== -1) out.push([open, text.length]);
+    return out;
+  }
+
+  var ORDINAL_AFTER_RE = /^(?: and)?[ -](?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|[a-z]+teenth|[a-z]+tieth|hundredth|thousandth|millionth)(?![a-z])/i;
+  var FRACTION_AFTER_RE = /^[ -](?:halves|thirds|fourths|fifths|sixths|sevenths|eighths|ninths|tenths|quarters?|hundredths|thousandths)(?![a-z])/i;
+  var COUNTED_BEFORE_RE = /(?:^|[^A-Za-z])(?:chapters?|verses?|number)[ \t]+$/i;        // "chapter one", "verse one", "number one"
+  var NUMBERED_BEFORE_RE = new RegExp('(?:^|[^A-Za-z0-9])(?:First|Second|Third|1st|2nd|3rd|[123])[ \\t]+(?:' + NUMBERED_BOOKS.split('|').map(cap).join('|') + ')[ \\t]+$');   // "First Peter one"
+  var YEAR_BEFORE_RE = /(?:^|[^A-Za-z])(?:year|AD|A\.D\.)[ \t]+$/, YEAR_AFTER_RE = /^[ \t]+(?:BC|AD|B\.C\.|A\.D\.)(?![A-Za-z])/;
+  var ONE_BESIDE_RE = /^ (?:or|to|through) $/i;                                            // "one or two", "one to three"
+  var PAIR_TOKEN = '\\d{1,3}|' + SAID_UPTO;
+  var PAIR_BEFORE_RE = new RegExp('(?<![A-Za-z0-9:\'’-])(' + PAIR_TOKEN + ')(,? |[:.]| ?[-–] ?)(' + PAIR_TOKEN + ')(?=[,:;.]?[ \\t]*["“\'‘]*$)', 'i');
+  var NUMBER_ROWS_MAX = 30;
+
+  // After the answer: every number said outside a quotation is written in digits (SOURCE-OF-TRUTH 6). Each distinct
+  // change is one visible row. `verses` are the quotations the edit pass found, used to know where they are — and, where
+  // a chapter and verse were said as a bare pair right before the verse they name ("two three"), to write them 2:3.
+  function writeNumbers(text, verses, intoEdits) {
+    var safe = quotedSpans(text, verses), swaps = [], cursor = 0;
+    function quoted(a, b) { return safe.some(function (q) { return a < q[1] && b > q[0]; }); }
+    function taken(a, b) { return swaps.some(function (w) { return a < w.end && b > w.start; }); }
+    function toNumber(t) { return /^\d+$/.test(t) ? Number(t) : numberValue(t); }
+
+    (verses || []).forEach(function (v) {
+      var q = v && verseSpan(text, v, cursor);
+      if (!q) return;
+      cursor = Math.max(cursor, q.end);
+      var c = v.confidence === 'low' ? null : parseRef(v.canonical);
+      if (!c || !c.chapter || !c.verse) return;
+      var from = Math.max(0, q.start - 90), head = text.slice(from, q.start), m = PAIR_BEFORE_RE.exec(head);
+      if (!m || toNumber(m[1]) !== c.chapter || toNumber(m[3]) !== c.verse) return;
+      var before = head.slice(0, m.index);
+      if (COUNTED_BEFORE_RE.test(before) || new RegExp('(?:' + NUM_ANY + '|hundred)[ -]$', 'i').test(before)) return;
+      var find = m[1] + m[2] + m[3], put = c.chapter + ':' + c.verse, at = from + m.index;
+      if (find !== put && !taken(at, at + find.length)) swaps.push({ start: at, end: at + find.length, find: find, replace: put, kind: 'reference', note: 'chapter and verse written as a reference' });
+    });
+
+    var nums = saidNumbers(text);
+    nums.forEach(function (n) { n.left = quoted(n.start, n.end) || taken(n.start, n.end); });
+    nums.forEach(function (n, i) {
+      if (n.left) return;
+      var prev = nums[i - 1], next = nums[i + 1];
+      var gapPrev = prev ? text.slice(prev.end, n.start) : '', gapNext = next ? text.slice(n.end, next.start) : '';
+      var before = text.slice(Math.max(0, n.start - 24), n.start), after = text.slice(n.end, n.end + 24);
+      // Two numbers said back to back: a chapter and verse, a year, a time. Which, depends on meaning.
+      if (/^[ -]$/.test(gapPrev) || /^[ -]$/.test(gapNext) || /\d[ -]$/.test(before) || /^[ -]\d/.test(after)) return;
+      if (ORDINAL_AFTER_RE.test(after) || FRACTION_AFTER_RE.test(after)) return;
+      // "five or six thousand": the first number is thousands too, and "5 or 6,000" would not say so.
+      if (next && /^ (?:or|to) $/i.test(gapNext) && /hundred|thousand/i.test(next.text) && !/hundred|thousand/i.test(n.text)) { next.left = true; return; }
+      if (!COUNTED_BEFORE_RE.test(before) && !NUMBERED_BEFORE_RE.test(text.slice(Math.max(0, n.start - 32), n.start))) {
+        var first = n.text.charAt(0), letters = n.text.replace(/[^A-Za-z]/g, '');
+        if (letters.length > 1 && letters === letters.toUpperCase()) return;                       // said in capitals, for emphasis
+        if (first !== first.toLowerCase() && !sentenceStartsAt(text, n.start)) return;             // part of a name: "the Twelve"
+        if (/^one$/i.test(n.text)) {
+          var beside = (next && !next.left && !/^one$/i.test(next.text) && ONE_BESIDE_RE.test(gapNext)) || (prev && !prev.left && !/^one$/i.test(prev.text) && ONE_BESIDE_RE.test(gapPrev)) ||
+                       (next && !next.left && !/^one$/i.test(next.text) && gapNext === ', ' && nums[i + 2] && /^, (?:and )?$/.test(text.slice(next.end, nums[i + 2].start))) ||   // counting: "one, two, three"
+                       /\d (?:or|to|through) $/i.test(before) || /^ (?:or|to|through) \d/i.test(after) || /^ (?:million|billion|trillion)(?![a-z])/i.test(after);
+          if (!beside) return;                                                                     // "no one", "one another", "one day"
+        }
+      }
+      var year = n.value >= 1000 && n.value < 10000 && (YEAR_BEFORE_RE.test(before) || YEAR_AFTER_RE.test(after));                // "the year 2000", "1000 BC"
+      swaps.push({ start: n.start, end: n.end, find: n.text, replace: year ? String(n.value) : numberDigits(n.value), kind: 'number', note: 'number written in digits' });
+    });
+    if (!swaps.length) return text;
+
+    swaps.sort(function (a, b) { return a.start - b.start; });
+    var out = '', pos = 0, seen = {}, rows = 0, more = 0;
+    swaps.forEach(function (w) {
+      out += text.slice(pos, w.start) + w.replace; pos = w.end;
+      var key = w.find.toLowerCase() + '>' + w.replace;
+      if (seen[key]) return;
+      seen[key] = 1;
+      if (rows < NUMBER_ROWS_MAX) { rows += 1; intoEdits.push({ find: w.find, replace: w.replace, kind: w.kind, note: w.note }); } else more += 1;
+    });
+    if (more) intoEdits.push({ find: '(' + more + ' more)', replace: '', kind: 'number', note: 'further numbers written in digits' });
+    return out + text.slice(pos);
+  }
 
   // A number spelled out on either side of a reference colon becomes digits. Each distinct fix is one visible row.
   function fixReferences(text, intoEdits) {
@@ -207,10 +390,33 @@
   // Where one number stops and the next starts is part of what was said, so it is kept: "3:16" and "31:6" are
   // different, while "35 1" and "35:1" are the same, and so are "1,000" and "1000". Letters of every alphabet count.
   function wordingKey(text) {
-    return digitsForWords(String(text).toLowerCase())
+    return digitsForWords(String(text).toLowerCase().replace(BOOK_KEY_RE, function (m, a, b) { return a ? '1' : b ? '2' : '3'; }))   // "first john", "1st john", "1 john"
       .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
       .replace(/(\d)[^\p{L}\p{N}]+(?=\d)/gu, '$1\u0001')
       .replace(/[^\p{L}\p{N}\u0001]+/gu, '');
+  }
+
+  // Two numbers said back to back may be one number: "nineteen eighty-four" is 1984, "one nineteen" is Psalm 119,
+  // "two thousand five" is 2005. This is the text with each such pair written as the one number it may be.
+  function joinSaid(text) {
+    var nums = saidNumbers(text), out = '', pos = 0;
+    for (var i = 0; i < nums.length; i++) {
+      var n = nums[i], digits = String(n.value), end = n.end, value = n.value;
+      while (i + 1 < nums.length && /^[ -]$/.test(text.slice(end, nums[i + 1].start))) {
+        var next = nums[i + 1];
+        if (value >= 1000 && value % 1000 === 0 && next.value < 1000) { value += next.value; digits = String(value); }
+        else { digits += String(next.value); value = Number(digits); }
+        end = next.end; i += 1;
+      }
+      out += text.slice(pos, n.start) + digits; pos = end;
+    }
+    return out + text.slice(pos);
+  }
+  // The same words, however the numbers in them are written. `was` is the transcript's side: only there may two
+  // numbers said back to back be read as one.
+  function sameWording(was, now) {
+    var key = wordingKey(now);
+    return wordingKey(was) === key || wordingKey(joinSaid(String(was).toLowerCase())) === key;
   }
 
   /* What counts as "sounds the same". Spelling is a poor guide to sound, so this is strict on
@@ -295,7 +501,7 @@
   // `own` is the book's Words to Search For without the glossary: a swap only the glossary allows is marked, so its row can say so (4.4).
   function wordingProblem(e, text, listed, own) {
     var find = String((e && e.find) || ''), repl = String((e && e.replace) || '');
-    if (wordingKey(find) === wordingKey(repl)) return '';
+    if (sameWording(find, repl)) return '';
     if (!repl.trim() && isLabelLine(find, text)) return '';
     var a = find.match(/\S+/g) || [], b = repl.match(/\S+/g) || [];
     var pairs = matchWords(a.map(wordingKey), b.map(wordingKey), 2000);
@@ -304,7 +510,9 @@
     function check(toA, toB) {
       if (problem || (toA - pa <= 1 && toB - pb <= 1)) return;
       var was = a.slice(pa + 1, toA).join(' '), now = b.slice(pb + 1, toB).join(' ');
-      if (wordingKey(was) === wordingKey(now)) return;
+      if (sameWording(was, now)) return;
+      // How a number is written can hang on the word after it: "First" is "1st" before "John". That word is the same in both.
+      if (toA < a.length && toB < b.length && sameWording(was + ' ' + a[toA], now + ' ' + b[toB])) return;
       var known = glossaryAllows(was, now);                            // 4.12: a pair a person approved counts as sounding the same
       if (known || soundsAlike(was, now, own || listed)) { swapsSound = true; if (known) e.gloss = true; return; }
       if (own && soundsAlike(was, now, listed)) { swapsSound = true; e.gloss = true; return; }
@@ -426,7 +634,10 @@
         if (markT === markR) continue;
         changed += 1;
         // Inside a number or a reference ("3:16", "1,000"): left to the reference rules.
-        if (/\d$/.test(tw[i - 1].key) && /^\d/.test(tw[i].key) && (!/\s/.test(gapT) || !/\s/.test(gapR))) continue;
+        // The same where the edit is what wrote the digits: "two three" made "2:3" (SOURCE-OF-TRUTH 6). The written
+        // script may spell a reference out in words; that never keeps the colon out of the transcript.
+        var digitsT = /\d$/.test(tw[i - 1].key) && /^\d/.test(tw[i].key), digitsR = /\d$/.test(rw[i - 1].key) && /^\d/.test(rw[i].key);
+        if ((digitsT && (!/\s/.test(gapT) || !/\s/.test(gapR))) || (digitsR && !/\s/.test(gapR))) continue;
         if (i < N || i + N > n) continue;                                // too close to the start or the end to be sure of the place
         // The words as the edit leaves them are looked for first: a mishearing put right is how the teacher wrote it.
         var seen = index[wordsKey(rw, i)] || index[wordsKey(tw, i)];
@@ -503,8 +714,10 @@
   function cleanVerses(list) {
     return Array.isArray(list) ? list.map(function (v) {
       v = v || {};
-      return { reference: str(v.reference), startsWith: str(v.startsWith).replace(/^["“]+/, ''), endsWith: str(v.endsWith).replace(/["”]+$/, ''),
-               canonical: str(v.canonical), confidence: str(v.confidence).toLowerCase() === 'low' ? 'low' : 'high', note: str(v.note) };
+      var out = { reference: str(v.reference), startsWith: str(v.startsWith).replace(/^["“]+/, ''), endsWith: str(v.endsWith).replace(/["”]+$/, ''),
+                  canonical: str(v.canonical), confidence: str(v.confidence).toLowerCase() === 'low' ? 'low' : 'high', note: str(v.note) };
+      if (v.partial === true) out.partial = true;                       // read in part: the teacher stopped before the verse ended (SOURCE-OF-TRUTH 6)
+      return out;
     }).filter(function (v) { return v.startsWith; }) : [];
   }
   function cleanNonsense(list) {
@@ -562,7 +775,7 @@
   var UNREADABLE_MAX = 12, UNREADABLE_CHARS = 200;
   var JSON_LISTS = ['edits', 'verses', 'joins', 'misquotes', 'nonsensical'];
   var JSON_START_RE = /\{\s*"(?:edits|verses|joins|misquotes|nonsensical|summary)"\s*:/;
-  var ROW_START_RE = /^[ \t]*(?:(?:[-*•–]+|\d+[.)])[ \t]+)?\|?[ \t]*[EMFVJQNemfvjqn][ \t]*\|/m;
+  var ROW_START_RE = /^[ \t]*(?:(?:[-*•–]+|\d+[.)])[ \t]+)?\|?[ \t]*[EMFVPJQNemfvpjqn][ \t]*\|/m;
   function clipRow(text) { text = String(text).replace(/\s+/g, ' ').trim(); return text.length > UNREADABLE_CHARS ? text.slice(0, UNREADABLE_CHARS - 1) + '…' : text; }
 
   // One line of the answer as a row, or null when it is not one the page can read.
@@ -570,7 +783,10 @@
     var f = line.split('|').map(function (x) { return x.trim(); });
     if (f[0] === '' && f.length > 2) f.shift();                         // written as a table row: "| E | find | replace |"
     var k = f[0].toUpperCase(), n = f.length - 1, row;
-    if (k.length !== 1 || 'EMFVJQN'.indexOf(k) === -1) return null;
+    if (k.length !== 1 || 'EMFVPJQN'.indexOf(k) === -1) return null;
+    // A P row is a V row for a verse read in part. It is kept as a V row with a mark, so everything that reads rows knows it.
+    var part = k === 'P';
+    if (part) k = 'V';
     // A bar left at the end of the line adds an empty field. It is dropped — but never the fields a row must have,
     // so "E | BEARINGS |" still has its empty replacement.
     function atLeast(min) { while (n > min && f[n] === '') n -= 1; }
@@ -590,6 +806,7 @@
       if (n < 4 || n > 5 || !f[2] || !f[3]) return null;
       row = { k: 'V', a: f[1], b: f[2], c: f[3], d: f[4], e: n === 5 ? f[5] : '' };
       if (row.e) row.low = 1;
+      if (part) row.p = 1;
       return row;
     }
     if (k === 'J') { atLeast(2); return (n === 2 && f[1] && f[2]) ? { k: 'J', a: f[1], b: f[2] } : null; }
@@ -705,7 +922,11 @@
         if (r.s) e.source = 'script';
         out.edits.push(e);
       }
-      else if (r.k === 'V') out.verses.push({ reference: text(r.a), startsWith: text(r.b), endsWith: text(r.c), canonical: text(r.d), confidence: r.low ? 'low' : 'high', note: text(r.e) });
+      else if (r.k === 'V') {
+        var verse = { reference: text(r.a), startsWith: text(r.b), endsWith: text(r.c), canonical: text(r.d), confidence: r.low ? 'low' : 'high', note: text(r.e) };
+        if (r.p) verse.partial = true;
+        out.verses.push(verse);
+      }
       else if (r.k === 'J') out.joins.push({ endsWith: text(r.a), startsWith: text(r.b) });
       else if (r.k === 'Q') out.misquotes.push({ said: text(r.a), verse: text(r.b), reference: text(r.c) });
       else if (r.k === 'N') out.nonsensical.push({ original: text(r.a), issue: text(r.b) });
@@ -854,6 +1075,7 @@
     add(c.misheard, 'misheard word or name', 'misheard words or names');
     add(c.verseFixes, 'mishearing fixed inside a verse', 'mishearings fixed inside a verse');
     add(c.joins, 'paragraph break closed', 'paragraph breaks closed');
+    add(c.numbers, 'number written in digits', 'numbers written in digits');
     add(c.verses, 'verse found', 'verses found');
     add(c.misquotes, 'quotation for the teacher', 'quotations for the teacher');
     add(c.nonsense, 'sentence to double-check', 'sentences to double-check');
@@ -877,7 +1099,7 @@
     try {
       if (written && written.error) { writtenNote = written.error; written = null; }
       if (written && !String(written.text || '').trim()) written = null;
-      prepared = fixCapitals(fixNames(fixReferences(mechanics(rawAtStart, local), local), local), local, true);
+      prepared = fixCapitals(fixBookNumbers(fixNames(fixReferences(mechanics(rawAtStart, local), local), local), local), local, true);
       // 4.12: the approved glossary terms that bear on this guide travel in the same one call (4.6).
       var gloss = { names: [], hints: [] };
       try { gloss = glossaryFor(s, prepared); } catch (err) { console.warn('Scriptorium: the glossary could not be used for this guide', err); }
@@ -950,6 +1172,11 @@
       var applied = local.concat(changed);
       var text = endSentences(fixCapitals(applyJoins(r1.text + r2.text, before.joins.concat(after.joins), applied, prepared), applied), applied);
       var verses = cleanVerses(before.verses.concat(after.verses));
+      // SOURCE-OF-TRUTH 6: numbers said outside a quotation are written in digits, and a numbered book in its form.
+      // Last, because it needs to know where the quotations are. A fault here leaves the numbers as they were said.
+      var numberRows = [];
+      try { text = fixBookNumbers(writeNumbers(text, verses, numberRows), numberRows); applied = applied.concat(numberRows); }
+      catch (err) { numberRows = []; console.warn('Scriptorium: the numbers in this guide could not be written in digits', err); }
       var nonsense = cleanNonsense(before.nonsensical.concat(after.nonsensical)), misquotes = cleanMisquotes(before.misquotes.concat(after.misquotes));
       var unreadable = plan.unread.concat(parsed.unreadable);
       var summary = editSummary({
@@ -957,6 +1184,7 @@
         misheard: changed.filter(function (e) { return e.kind === 'misheard'; }).length,
         verseFixes: changed.filter(function (e) { return e.kind === 'verse-fix'; }).length,
         joins: applied.filter(function (e) { return e.kind === 'paragraph'; }).length,
+        numbers: numberRows.length,
         verses: verses.length, misquotes: misquotes.length, nonsense: nonsense.length
       });
       if (unplaced.length > 2) summary += ' ' + unplaced.length + ' suggested changes could not be placed and are listed below for a hand check — Redo this one if that seems like too many.';

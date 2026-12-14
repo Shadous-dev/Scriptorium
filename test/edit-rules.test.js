@@ -155,12 +155,19 @@ test('an edit pass that tries to change the speaker\'s words: the rest is applie
   assert.ok(!s.edits.some((e) => e.replace === 'sour wine'), 'a held change is not listed among the changes made');
 });
 
+const WITH_SCRIPT_MAX = 6868;   // 6,204 before 1.12.0, and the 664 characters the number rules added
 test('the instructions tell the editor the same rules the page enforces', () => {
   const prompt = P.buildEditsPrompt(script('x'), 'x');
   assert.ok(/must SOUND like what was transcribed/.test(prompt));
   assert.ok(/NIV, sometimes the ESV: never change a quotation to match a verse/.test(prompt));
   assert.ok(/report it in a Q row/.test(prompt) && /\nQ \| said \| verse \| reference — a quotation that matches neither the NIV nor the ESV/.test(prompt));
   assert.ok(/Bible references in digits/.test(prompt) && /keep the words "chapter" and "verse"/.test(prompt));
+  // SOURCE-OF-TRUTH 6: bare pairs, numbered books, what the page does itself, what stays a word, and the row for a verse read in part.
+  assert.ok(/"two three" before a verse of chapter 2: "2:3"\), whatever the written script has/.test(prompt));
+  assert.ok(/"1st John" alone or before "chapter"; "1 John 2:3" with the chapter straight after\. Never "First John"/.test(prompt));
+  assert.ok(/The page writes plain numbers in digits itself/.test(prompt) && /"one" alone, ordinals \("first"\) and numbers inside a quoted verse stay words/.test(prompt));
+  assert.ok(prompt.indexOf('\nP | reference | first words | last words | canonical | doubt — the same, for a quotation that stops before its verse ends') !== -1);
+  assert.ok(!/Other numbers stay as spoken/.test(prompt), 'the old rule is gone');
   // 4.6, section 5: the answer is asked for as rows, in the order of the transcript, ending with END — never as JSON, and with no summary.
   assert.ok(/as ROWS, not a rewrite: one row per line, every kind together in transcript order, top to bottom/.test(prompt));
   ['E | find | replace', 'M | find | replace | note', 'F | find | replace | note', 'V | reference | first words | last words | canonical | doubt', 'J | last words | first words', 'Q | said | verse | reference', 'N | sentence | issue']
@@ -169,11 +176,12 @@ test('the instructions tell the editor the same rules the page enforces', () => 
   assert.ok(/copied CHARACTER FOR CHARACTER from the transcript below/.test(prompt) && /never crossing a blank line/.test(prompt) && /without the opening quotation mark/.test(prompt));
   assert.ok(!/"edits"|"verses"|summary|Return ONLY this JSON/.test(prompt), 'nothing asks for JSON, field names or a summary any more');
   const overhead = prompt.length - 'x'.length;
-  assert.ok(overhead <= 5458, 'the fixed instructions grew to ' + overhead + ' characters — every one is paid for on every script (4.6). They were 5,458 here before the answer became rows, and must not pass that');
+  // 1.12.0 added the rules for numbers, numbered books and a verse read in part (SOURCE-OF-TRUTH 6): 6,122 characters, up from 5,458.
+  assert.ok(overhead <= 6122, 'the fixed instructions grew to ' + overhead + ' characters — every one is paid for on every script (4.6). They were 6,122 here after the number rules were added, and must not pass that');
   // Rule 5 is sent only with a written script, and now names the row's last field instead of a JSON one.
   const withScript = P.buildEditsPrompt(script('x'), 'x', 'What the teacher wrote.');
   assert.ok(/End the row of an edit it supports with one more field: script\./.test(withScript) && !/"source"/.test(withScript));
-  assert.ok(withScript.length - 'x'.length - 'What the teacher wrote.'.length <= 6213, 'with a written script the fixed instructions were 6,213 characters here before, and must not pass that');
+  assert.ok(withScript.length - 'x'.length - 'What the teacher wrote.'.length <= WITH_SCRIPT_MAX, 'with a written script the fixed instructions were ' + WITH_SCRIPT_MAX + ' characters here after the number rules were added, and must not pass that');
   // A call that carries on from an unfinished answer says so, and sends only what it is given.
   const later = P.buildEditsPrompt(script('x'), 'the rest', '', null, true);
   assert.ok(/This is the LATER PART of a longer transcript; the part before it is already done\. The rules are unchanged\.\nTRANSCRIPT:\n"""\nthe rest\n"""$/.test(later));

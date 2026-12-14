@@ -396,6 +396,7 @@ test/
   export.test.js           checks the PDF and web-page downloads: every word in order, and a well-formed PDF
   script-status.test.js    checks the badge and count that say whether a written script was used (4.9)
   script-punctuation.test.js  checks that punctuation the written script agrees with is left alone, and that no word ever changes (4.9)
+  numbers.test.js          checks numbers in digits, numbered books, a chapter and verse said as a pair, and verses read in part (6)
   recently-deleted.test.js checks the trash can's question, Recently deleted, Put back and the three days (4.5)
   library-shelves.test.js  checks the front page's Old Testament, New Testament and Other folders
   drive-folder.test.js     checks sending a book's files to one Google Drive folder (4.11)
@@ -434,6 +435,7 @@ node test/glossary.test.js    # check the glossary (4.12)
 node test/many-files.test.js  # check each kind of file, and many at once
 node test/export.test.js      # check the PDF and web-page downloads
 node test/script-status.test.js  # check the written-script badge and count
+node test/numbers.test.js     # check numbers in digits, numbered books, and verses read in part
 node test/recently-deleted.test.js  # check deleting, Recently deleted and Put back
 node test/library-shelves.test.js   # check the front page's folders
 node test/drive-folder.test.js   # check sending to one Google Drive folder
@@ -495,6 +497,7 @@ was published from. `git show v1.0.0:dist/index.html` gets you back to it.
 
 | Tag | What it is |
 |---|---|
+| `v1.12.0` | Every number that is said is written in digits, apart from "one" by itself, ordinals and quoted scripture. A chapter and verse said as a bare pair is a reference. Numbered books are `1st John`, and `1 John 2:3` with a chapter. A verse read in part is set off with its reference and closes with three periods. |
 | `v1.11.0` | Verses read one straight after another share one reference after the last of them, `(John 13:21-22)`, instead of a reference after every verse. Each verse keeps its own paragraph. |
 | `v1.10.0` | Where the transcript follows the written script word for word and is punctuated the same way, the edit pass no longer changes that punctuation: the suggestion is listed and the transcript is left as it was. |
 | `v1.9.0` | The delete control on a guide is a trash can that asks first. Deleted guides and books, and a cleared book, wait three days in Recently deleted with Put back. The front page groups books under Old Testament, New Testament and Other. Published 2026-12-03. |

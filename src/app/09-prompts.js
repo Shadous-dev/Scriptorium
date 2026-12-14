@@ -29,7 +29,10 @@
       '- RUN-ONS: where a sentence chains past two or three clauses on "and", "so", "but", "because", break it with punctuation and capitalization only — never new words: end at a natural boundary and start the next sentence with the conjunction, use a semicolon between closely linked statements, or set off an aside with an em dash (—). Keep the words in their order.\n' +
       '- Keep the dashes already there; add one only where it does grammatical work, never just for a pause.\n' +
       '- Remove a line that is only a section label in capitals (e.g. BEARINGS). Words spoken in capitals for emphasis stay.\n' +
-      '- Bible references in digits, never number words or a mix ("Isaiah 35:1", "chapter 12", "verse 3"); keep the words "chapter" and "verse" where spoken. Other numbers stay as spoken.\n' +
+      // SOURCE-OF-TRUTH 6. The page writes plain numbers in digits itself, after the answer (writeNumbers): only the ones that take judgment are asked for.
+      '- Bible references in digits, never number words or a mix ("Isaiah 35:1", "chapter 12", "verse 3"); keep the words "chapter" and "verse" where spoken. Bare numbers said as chapter and verse are a reference ("two three" before a verse of chapter 2: "2:3"), whatever the written script has.\n' +
+      '- Numbered books: "1st John" alone or before "chapter"; "1 John 2:3" with the chapter straight after. Never "First John".\n' +
+      '- The page writes plain numbers in digits itself ("ten verses"): no row for those. Do give a year or time said as two numbers ("1984", "9:30"). "one" alone, ordinals ("first") and numbers inside a quoted verse stay words.\n' +
       '2. MISHEARD WORDS: plausible mishearings of a listed name or term ("Eli who" for Elihu, "so far" for Zophar), and other names where the sentence only makes sense with a different word. A correction must SOUND like what was transcribed — never swap in a different word that means the same.\n' +
       '3. SCRIPTURE: the speaker quotes Bible verses, usually after a reference ("Verse one", "Job 2:4", "Isaiah 3 verses two through four"). Inside a quoted verse fix ONLY misheard words ("the land of us" to "the land of Uz"); change nothing else — not wording, order, capitalization, or punctuation, even where it looks wrong. Translations read oddly on purpose. The speaker quotes the NIV, sometimes the ESV: never change a quotation to match a verse. If one matches neither translation in meaning or a key word, leave it and report it in a Q row.\n' +
       '4. Flag any sentence that still makes no sense after your edits, with your best guess at what is wrong.\n' +
@@ -62,7 +65,8 @@
       'first words: the first 4 to 6 words of the quoted verse as it reads after your edits, copied exactly, without the opening quotation mark. last words: its last 4 to 6 words, likewise. ' +
       'canonical: Book Chapter:Verse, or Chapter:Verse-Verse for a span ("Luke 1:30-33"), worked out from the book this script covers, the spoken reference, and the quoted words (count the verses it runs through). ' +
       'doubt: a few words, ONLY when not sure of the canonical reference; when sure, end the row at canonical.\n' +
-      'A quotation is the whole verse as it appears in the Bible, including narration inside it ("How will this be," Mary asked, "since I am a virgin?"), never the speaker’s commentary. In the corrected text each quoted verse is wrapped in double quotation marks; speech inside a verse uses single quotation marks.\n';
+      'P | reference | first words | last words | canonical | doubt — the same, for a quotation that stops before its verse ends. Any part of a verse read out gets a V or P row, however short.\n' +
+      'A quotation is the verse as it appears in the Bible, as far as the speaker reads it, including narration inside it ("How will this be," Mary asked, "since I am a virgin?"), never the speaker’s commentary. In the corrected text each quoted verse is wrapped in double quotation marks; speech inside a verse uses single quotation marks.\n';
   }
   function joinsSpec() {
     if (!repairParagraphs) return '';
