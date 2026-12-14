@@ -4,7 +4,7 @@
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (6).
 
-Not published yet. To go back: publish `dist/index.html` from the tag `v1.10.0`.
+Published 2026-12-14. To go back: publish `dist/index.html` from the tag `v1.10.0`, which is byte for byte what was live before.
 
 What was asked
 - When a teacher read several verses one after another, every verse was followed by its own reference: `(John 13:21)`, then `(John 13:22)`. One reference for the whole passage reads better: `(John 13:21-22)`.
