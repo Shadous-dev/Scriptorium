@@ -421,6 +421,14 @@ This is the published format, taken from the Luke 1 model:
 - Each quoted verse sits in its own paragraph.
 - In quotation marks, **bold**, and block-quoted.
 - Followed by its canonical reference in parentheses — `(Luke 1:5-7)`.
+- Verses read one straight after another share one reference. Each still sits
+  in its own paragraph; the reference follows the last of them and covers
+  them all — `(John 13:21-22)`, not `(John 13:21)` and then `(John 13:22)`.
+  This holds only for verses in order in one chapter, with none skipped and
+  none of the teacher's own words between them, and only where the tool is
+  sure of each reference. Otherwise each verse keeps its own. The list of
+  quotations on a guide's card still shows every verse with its own
+  reference, because that is where a reference is checked and changed.
 - Verses are quoted whole, including narration that is part of the verse
   itself.
 - Speech inside a verse uses single quotation marks.
