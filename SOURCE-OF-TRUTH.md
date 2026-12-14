@@ -239,7 +239,9 @@ bracket, or a quotation mark with no mark beside it does not show that the
 sentence runs straight on, and settles nothing. A row is said to be supported
 by the written script only when every mark it changes becomes the mark the
 script has. It never moves the transcript toward the script: it only
-leaves the transcript's own punctuation as it was.
+leaves the transcript's own punctuation as it was. The colon of a Bible
+reference is not a mark of this kind: "two three" in the written script
+never keeps `2:3` out of the transcript (6).
 
 It may not put a word into the transcript, take one out, or change their
 order. Where the written script and the transcript differ in a way 4.1 does
@@ -365,7 +367,8 @@ tool. The instructions cover, in this order of priority:
    questions. Commas for direct address, introductory phrases, interrupting
    phrases, and lists with the serial comma. Hyphenated compound modifiers.
    Flawless capitalization, including every sentence that starts lowercase
-   after a pause. Run-on sentences broken up using punctuation only, never new
+   after a pause. Numbers that take judgment written in digits: a reference
+   said as bare numbers, a numbered book, a year, a time (6). Run-on sentences broken up using punctuation only, never new
    words. Dashes only where they do grammatical work. Delivery cues such as
    `[HOOK]`, stray pause marks, and standalone section labels removed.
 2. **Misheard names and terms** — matched against the list of names the
@@ -374,9 +377,10 @@ tool. The instructions cover, in this order of priority:
    the approved glossary terms that bear on this guide: those from the same
    book of the Bible, and any whose known mishearing appears in this
    transcript (4.12).
-3. **Scripture** — each quotation identified, the spoken reference captured as
-   spoken, the canonical reference worked out and confidence-rated, and only
-   misheard words corrected inside the quote.
+3. **Scripture** — each quotation identified, whether a whole verse or only
+   part of one, the spoken reference captured as spoken, the canonical
+   reference worked out and confidence-rated, and only misheard words
+   corrected inside the quote.
 4. **Flagging** — anything that still does not make sense, with a best guess
    at what is wrong.
 5. **For the teacher** — a quotation that seems to match neither the NIV nor
@@ -392,11 +396,20 @@ prompt never has to ask for it and the answer never has to carry it:
 stage cues and pause marks are stripped; spacing, quote marks, ellipses and
 dashes are made regular; sentence starts, "I", God, the Lord, the Holy Spirit,
 names that are never ordinary words, Bible books before a chapter number, and
-the user's listed names are capitalized. After the answer comes back, joins
+the user's listed names are capitalized, and a numbered book is written
+`1st John` or `1 John 2:3` (6). After the answer comes back, joins
 are applied, sentence starts are re-checked, a paragraph that just stops gets
-its period, each verse is located from the short anchors Claude returns, and
-each reference is checked (4.10). Every local change is a row in the change
+its period, each verse is located from the short anchors Claude returns,
+numbers said outside a quotation are written in digits (6), and each
+reference is checked (4.10). Every local change is a row in the change
 table.
+
+Numbers are split the same way as everything else. A number with one right
+answer ("ten verses", "forty-five thousand") is written in digits by the
+page, after the answer, so the edit pass spends no rows on it and none can be
+missed. A number that depends on meaning — a bare pair that is a chapter and
+verse, a year, a time, whether "first John" is the book — is the edit
+pass's, and the page's own check lets those changes through.
 
 The answer comes back as plain rows, one change to a line, in the order of
 the transcript, not as one JSON document. A JSON answer is all-or-nothing:
@@ -429,15 +442,50 @@ This is the published format, taken from the Luke 1 model:
   sure of each reference. Otherwise each verse keeps its own. The list of
   quotations on a guide's card still shows every verse with its own
   reference, because that is where a reference is checked and changed.
-- Verses are quoted whole, including narration that is part of the verse
-  itself.
+- A verse read in full is quoted whole, including narration that is part of
+  the verse itself.
 - Speech inside a verse uses single quotation marks.
 - Paragraph breaks that Descript put mid-thought are joined.
 - Verse wording is untouched apart from misheard words.
-- A Bible reference is written in digits — `Isaiah 35:1`, `chapter 12`,
-  `verse 3` — never in number words or a mix such as `Isaiah thirty-five:1`.
-  The words "chapter" and "verse" stay where they were spoken. This changes
-  how a number is written, not what was said. Other numbers stay as spoken.
+- A Bible reference is written in digits and in its proper form —
+  `Isaiah 35:1`, `chapter 12`, `verse 3` — never in number words or a mix
+  such as `Isaiah thirty-five:1`. The words "chapter" and "verse" stay where
+  they were spoken. A chapter and verse said as a bare pair of numbers is a
+  reference too: "two three" before a verse from chapter 2 is `2:3`. This
+  holds whatever the written script has. A teacher may spell a reference out
+  in words to make it easy to read aloud; the transcript still has digits,
+  and the rule about the written script's punctuation (4.9) never holds a
+  reference back.
+- A numbered book has its number as a digit. Named on its own, or before the
+  word "chapter", it is `1st John`, `2nd Timothy`, `3rd John` — never "First
+  John". With its chapter straight after it, and in the reference that
+  follows a quotation, it is `1 John 2:3`, with no "st".
+- Every other number that is said is written in digits — `10 verses`,
+  `45,000`, `3 days` — because that is easier to read. This changes how a
+  number is written, never what was said. These stay as words:
+  - the word "one" by itself ("no one", "one another", "one day"). It is a
+    digit only in a reference, in a larger number, after the word "number",
+    and beside another number ("1 or 2");
+  - ordinals that are not a book's number ("first grade", "the twentieth
+    time");
+  - every number inside a quoted verse, which stays as the Bible prints it
+    ("forty days") (4.2);
+  - a number written with a capital in the middle of a sentence, which is
+    part of a name ("the Twelve", "the Ten Commandments");
+  - words that are not a count: "hundreds", "a couple", "a dozen", fractions.
+  Two numbers said one straight after the other ("three twenty-four",
+  "nineteen eighty-four") may be a reference, a year or a time. Which it is
+  depends on meaning, so that is the edit pass's to settle; the page leaves
+  the pair as spoken where the edit pass did not.
+- Where the teacher reads only part of a verse, the part read is still set
+  off as a quotation with its reference. Where the teacher stops in the
+  middle of a sentence, the quotation closes with three periods in place of
+  the comma it stopped on: `"We know that we have come to know him if..."
+  (1 John 2:3)`. A quotation that ends on a full stop gets none, even where
+  the verse goes on: the page carries no Bible to check that against. Nothing
+  is added where a quotation starts partway into a verse. The three periods
+  are part of the layout, like the reference: the saved transcript and the
+  captions do not carry them.
 - A guide pulled from Descript keeps its project's name exactly:
   `ED_Isaiah_24_Jones_v1_DS` stays `ED_Isaiah_24_Jones_v1_DS`, so it matches
   the name the CMS expects without retyping. The page reads the book and
