@@ -4,7 +4,7 @@
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (5, 6, 4.9).
 
-Not published yet. To go back: publish `dist/index.html` from the tag `v1.11.0`.
+Published 2026-12-14. To go back: publish `dist/index.html` from the tag `v1.11.0`, which is byte for byte what was live before.
 
 What happened
 - In a guide on 1 John the teacher listed ten verses as bare pairs of numbers, each followed by the opening words of the verse: "Two three, 'We know that…,' two five, …". None of the references was written in digits and none of the quotations was set off as a verse.
