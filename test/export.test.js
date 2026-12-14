@@ -281,6 +281,27 @@ test('a whole book of long guides is made quickly, and is no larger than it need
   assert.strictEqual(readPdf(made.data, P.ev('cp1252')).outline.length, 60);
 });
 
+test('6: a guide edited before this rule shows one reference for a run of verses — on its card, on the web page and in the PDF — with nothing run again', async () => {
+  // A guide as it was saved by an earlier version: two verses read back to back, each with its own reference.
+  const text = 'Welcome back, my friends. He reads on. "Then the miller rose early." "And his son went with him." Then he stops and looks up at them.';
+  const verses = [{ startsWith: 'Then the miller rose', endsWith: 'rose early.', canonical: 'John 13:21', reference: 'verse 21', confidence: 'high', note: '' },
+                  { startsWith: 'And his son went', endsWith: 'with him.', canonical: 'John 13:22', reference: 'verse 22', confidence: 'high', note: '' }];
+  const P = await bookWith({ g1: guideDoc('John – Chapter 13', { corrected: text, verses }) }, 'John');
+  const s = P.ev('finalSections')()[0];
+  const web = P.ev('exportFile')('html', 'book', [s], WHEN).data;
+  assert.ok(/went with him\.(?:&quot;|") \(John 13:21-22\)/.test(web), 'one reference, after the last verse');
+  assert.ok(!/\(John 13:21\)|\(John 13:22\)/.test(web), 'and none after each verse');
+  assert.strictEqual((web.match(/<blockquote/g) || []).length, 2, 'each verse still in its own block');
+  const pdfBytes = await P.ev('zipEntry')(P.ev('exportFile')('pdf', 'guide', [s], WHEN).data, 'John – Chapter 13.pdf');
+  const drawn = [].concat(...readPdf(pdfBytes, P.ev('cp1252')).pages.map(body)).map((l) => l.text).join(' ');
+  assert.ok(/went with him\S* \(John 13:21-22\)/.test(drawn) && !/\(John 13:21\)|\(John 13:22\)/.test(drawn), drawn);
+  // On the card: the transcript shows the one reference; the list of quotations still shows each verse's own, to check and change.
+  const card = P.root.innerHTML;
+  assert.ok(/\(John 13:21-22\)/.test(card) && !/\(John 13:21\)|\(John 13:22\)/.test(card));
+  assert.ok(/class="verse-ref">John 13:21</.test(card) && /class="verse-ref">John 13:22</.test(card), 'the list of quotations is unchanged');
+  assert.deepStrictEqual(P.ev('state').sections[0].verses.map((v) => v.canonical), ['John 13:21', 'John 13:22'], 'nothing saved has changed');
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {

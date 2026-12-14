@@ -17,7 +17,7 @@ const path = require('path');
 const assert = require('assert');
 
 const load = (file) => fs.readFileSync(path.join(__dirname, '..', 'src', 'app', file), 'utf8');
-const source = ['02-helpers.js', '03-text.js', '09-prompts.js', '10-edit-pipeline.js', '13-captions.js', '18-glossary.js'].map(load).join('\n');
+const source = ['02-helpers.js', '03-text.js', '09-prompts.js', '10-edit-pipeline.js', '13-captions.js', '16-references.js', '18-glossary.js'].map(load).join('\n');
 const P = new Function(`
   var state = { bookTitle: 'John', wordsToSearchFor: 'Elihu, Zophar', sections: [] }, bookId = 'b1', root = null;
   ${source}
@@ -249,6 +249,61 @@ test('found in review: two verses that open with the same words are both set in 
   const blocks = P.layoutBlocks(s);
   assert.deepStrictEqual(blocks.filter((b) => b.type === 'verse').map((b) => b.ref), ['John 14:6', 'John 21:17']);
   assert.deepStrictEqual(blocks.filter((b) => b.type === 'verse').map((b) => b.index), [0, 1]);
+});
+
+/* ---- 6: verses read back to back share one reference ---- */
+
+// A made-up reading: each sentence in quotation marks is one "verse". `between` is what the teacher says between them.
+const READ = ['Then the miller rose early.', 'And his son went with him.', 'So they came to the mill.'];
+const reading = (refs, between, more) => ({
+  corrected: 'He reads on. ' + refs.map((r, i) => '"' + READ[i] + '"').join(between == null ? ' ' : between) + ' Then he stops.',
+  verses: refs.map((canonical, i) => Object.assign({ startsWith: READ[i].split(' ').slice(0, 3).join(' '), endsWith: READ[i].split(' ').slice(-2).join(' '), canonical, confidence: 'high' }, (more || {})[i]))
+});
+const shown = (s) => P.layoutBlocks(s).filter((b) => b.type === 'verse').map((b) => b.ref);
+
+test('6: two verses read back to back get one reference, after the second — and each keeps its own paragraph', () => {
+  const s = reading(['John 13:21', 'John 13:22']);
+  const blocks = P.layoutBlocks(s);
+  assert.deepStrictEqual(blocks.map((b) => b.type), ['p', 'verse', 'verse', 'p'], 'two verse paragraphs, as before');
+  assert.deepStrictEqual(blocks.map((b) => b.text), ['He reads on.', '"Then the miller rose early."', '"And his son went with him."', 'Then he stops.'], 'not a word or a mark of the text is different');
+  assert.deepStrictEqual(shown(s), ['', 'John 13:21-22']);
+  assert.strictEqual(P.blocksToPlain(blocks), 'He reads on.\n\n"Then the miller rose early."\n\n"And his son went with him." (John 13:21-22)\n\nThen he stops.');
+  const html = P.blocksToHtml(blocks, false), doc = P.blocksToHtml(blocks, true);
+  assert.ok(/<strong>"Then the miller rose early\."<\/strong>/.test(html.replace(/&quot;/g, '"')) && /went with him\." \(John 13:21-22\)<\/strong>/.test(html.replace(/&quot;/g, '"')), html);
+  assert.strictEqual((doc.match(/<blockquote>/g) || []).length, 2, 'two block quotes in the Google Doc too');
+  assert.ok(!/\(John 13:21\)|\(John 13:22\)/.test(html + doc), 'no reference after every verse');
+  // Only what is shown changes: each quotation still holds its own reference, for the list where it is checked and changed.
+  assert.deepStrictEqual(s.verses.map((v) => v.canonical), ['John 13:21', 'John 13:22']);
+});
+
+test('6: a longer reading is one reference from the first verse to the last', () => {
+  assert.deepStrictEqual(shown(reading(['John 13:21', 'John 13:22', 'John 13:23'])), ['', '', 'John 13:21-23']);
+  assert.deepStrictEqual(shown(reading(['John 13:21-22', 'John 13:23'])), ['', 'John 13:21-23'], 'a quotation that already covers two verses, then the next one');
+  assert.deepStrictEqual(shown(reading(['Jude 5', 'Jude 6'])), ['', 'Jude 5-6'], 'a book of one chapter');
+  assert.deepStrictEqual(shown(reading(['Psalm 23:1', 'Psalm 23:2'])), ['', 'Psalm 23:1-2']);
+});
+
+test('6: where the reading is not one straight run, each verse keeps its own reference, exactly as before', () => {
+  assert.deepStrictEqual(shown(reading(['John 13:21', 'John 13:22'], ' And then he adds this. ')), ['John 13:21', 'John 13:22'], 'the teacher speaks between them');
+  assert.deepStrictEqual(shown(reading(['John 13:21', 'John 13:23'])), ['John 13:21', 'John 13:23'], 'a verse is skipped');
+  assert.deepStrictEqual(shown(reading(['John 13:22', 'John 13:21'])), ['John 13:22', 'John 13:21'], 'out of order');
+  assert.deepStrictEqual(shown(reading(['John 13:21', 'John 13:21'])), ['John 13:21', 'John 13:21'], 'the same verse read twice');
+  assert.deepStrictEqual(shown(reading(['John 13:38', 'John 14:1'])), ['John 13:38', 'John 14:1'], 'into the next chapter');
+  assert.deepStrictEqual(shown(reading(['John 13:21', 'Luke 13:22'])), ['John 13:21', 'Luke 13:22'], 'another book');
+  assert.deepStrictEqual(shown(reading(['John 13:21', 'John 13:22'], null, { 1: { confidence: 'low' } })), ['John 13:21', 'John 13:?'], 'a reference the tool is not sure of');
+  assert.deepStrictEqual(shown(reading(['John 13:21', ''])), ['John 13:21', ''], 'a reference the tool could not work out');
+  assert.deepStrictEqual(shown(reading(['John 30:1', 'John 30:2'])), ['John 30:1', 'John 30:2'], 'a reference the page\'s checks flag: John has no chapter 30');
+  assert.deepStrictEqual(shown(reading(['John 13:21', 'John 13:22'], null, { 1: { reference: 'John 13:25' } })), ['John 13:21', 'John 13:22'], 'a reference that is not what was said aloud');
+  assert.deepStrictEqual(shown(reading(['John 13:21', 'John 13:22'], null, { 0: { reference: 'verse 21' }, 1: { reference: 'verse 22' } })), ['', 'John 13:21-22'], 'and what was said aloud agreeing changes nothing');
+  assert.deepStrictEqual(shown(reading(['John 13', 'John 14'])), ['John 13', 'John 14'], 'whole chapters');
+  assert.deepStrictEqual(shown(reading(['John 13:21'])), ['John 13:21'], 'one verse on its own');
+});
+
+test('6: a run stops where it stops — the verses after the teacher speaks start a new one', () => {
+  const s = { corrected: 'He reads. "Then the miller rose early." "And his son went with him." And he says a word. "So they came to the mill." "And the grain was ground." Then he stops.',
+    verses: [['Then the miller', 'rose early.', 'John 13:21'], ['And his son', 'with him.', 'John 13:22'], ['So they came', 'the mill.', 'John 13:23'], ['And the grain', 'was ground.', 'John 13:24']]
+      .map(([startsWith, endsWith, canonical]) => ({ startsWith, endsWith, canonical, confidence: 'high' })) };
+  assert.deepStrictEqual(shown(s), ['', 'John 13:21-22', '', 'John 13:23-24']);
 });
 
 /* ---- found in review of 1.2.1 ---- */

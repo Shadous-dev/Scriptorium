@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.11.0 — verses read back to back share one reference (2026-12-14)
+
+`SOURCE-OF-TRUTH.md` was amended first, in its own commit (6).
+
+Not published yet. To go back: publish `dist/index.html` from the tag `v1.10.0`.
+
+What was asked
+- When a teacher read several verses one after another, every verse was followed by its own reference: `(John 13:21)`, then `(John 13:22)`. One reference for the whole passage reads better: `(John 13:21-22)`.
+
+What changed
+- **A run of verses gets one reference, after the last verse.** Each verse still sits in its own paragraph, in quotation marks, bold and set in, exactly as before. The earlier verses in the run show no reference; the last one shows the reference for all of them.
+- **A run is verses read one straight after another**: in order, in one chapter, none skipped, none of the teacher's own words between them, and a reference the page is sure of for each.
+- **Anything else is left as it was**, each verse with its own reference: the teacher speaks between two verses; a verse is skipped or read out of order; the reading goes into the next chapter; a reference the edit pass was unsure of, could not work out, or that the page's own checks flag.
+- **Nothing else about the layout or the punctuation changed.** No word, quotation mark, comma, semicolon or parenthesis is handled differently. The edit pass and what is sent to Claude are the same.
+- **It shows everywhere the laid-out transcript shows**: the guide's card, Copy for YouVersion, the Google Doc, the PDF and the web page.
+- **Guides already edited pick it up without being edited again.** The layout is worked out from the saved transcript each time it is shown, so nothing saved changes. A file exported before this needs exporting again.
+- **The list of quotations on a card is unchanged.** Every verse is still listed with its own reference, because that is where a reference is checked and changed. Changing one there re-draws the run.
+
+Tests
+- `test/edit-rules.test.js` (40): the run, longer runs, and each case that is not a run.
+- `test/export.test.js` (12): a guide saved by an earlier version shows the one reference on its card, on the web page and in the PDF, with nothing saved changed.
+
 ## 1.10.0 — the written script settles punctuation the transcript already has right (2026-12-07)
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (4.9).

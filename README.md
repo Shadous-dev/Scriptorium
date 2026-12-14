@@ -495,6 +495,7 @@ was published from. `git show v1.0.0:dist/index.html` gets you back to it.
 
 | Tag | What it is |
 |---|---|
+| `v1.11.0` | Verses read one straight after another share one reference after the last of them, `(John 13:21-22)`, instead of a reference after every verse. Each verse keeps its own paragraph. |
 | `v1.10.0` | Where the transcript follows the written script word for word and is punctuated the same way, the edit pass no longer changes that punctuation: the suggestion is listed and the transcript is left as it was. |
 | `v1.9.0` | The delete control on a guide is a trash can that asks first. Deleted guides and books, and a cleared book, wait three days in Recently deleted with Put back. The front page groups books under Old Testament, New Testament and Other. Published 2026-12-03. |
 | `v1.8.3` | Every try sends the written script assigned to the guide: the lighter retry of 1.8.1 and 1.8.2 is gone. The card of an edited guide says plainly when its edit ran without the script assigned now. |

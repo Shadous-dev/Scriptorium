@@ -181,6 +181,35 @@
       pos = h.end;
     });
     prose(text.slice(pos));
+    return shareReferences(blocks, s.verses && s.verses.length ? refChecks(s) : []);
+  }
+
+  // SOURCE-OF-TRUTH 6: verses read one straight after another share one reference. Each keeps its own paragraph;
+  // the reference follows the last of them and covers them all — (John 13:21-22), not one after every verse.
+  // A run is verses in order in one chapter, with none skipped and nothing of the teacher's between them, each with
+  // a reference the tool is sure of — not one the edit pass doubted, nor one the page's own checks (refChecks)
+  // disagree with. Anything else is left exactly as it was. Only what is shown changes: every
+  // verse in s.verses keeps its own reference, which is what the card's list of quotations shows and changes.
+  function shareReferences(blocks, checks) {
+    var run = [];
+    function close() {
+      if (run.length > 1) {
+        var first = run[0].ref, last = run[run.length - 1].ref;
+        var whole = formatRef({ book: first.book, chapter: first.chapter, verse: first.verse, endChapter: 0, endVerse: last.endVerse || last.verse });
+        if (whole) run.forEach(function (r, i) { r.block.ref = i === run.length - 1 ? whole : ''; });
+      }
+      run = [];
+    }
+    blocks.forEach(function (b) {
+      var flagged = b.type === 'verse' && checks && checks[b.index] && checks[b.index].issues.length;
+      var ref = b.type === 'verse' && !b.uncertain && !flagged && b.ref ? parseRef(b.ref) : null;
+      if (ref && (!ref.verse || ref.endChapter)) ref = null;           // a whole chapter, or a passage that runs into the next one
+      var prev = run.length ? run[run.length - 1].ref : null;
+      if (ref && prev && ref.book === prev.book && ref.chapter === prev.chapter && ref.verse === (prev.endVerse || prev.verse) + 1) { run.push({ block: b, ref: ref }); return; }
+      close();
+      if (ref) run.push({ block: b, ref: ref });
+    });
+    close();
     return blocks;
   }
 
