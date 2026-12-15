@@ -18,6 +18,13 @@
     return { norm: norm, map: map };
   }
   function normString(str) { return normIndex(String(str || '')).norm.trim(); }
+  // The copy for the text last searched is kept, with its lower-case form once that is asked for: a guide's verses
+  // are each looked for in the same text, and working the copy out again for every one is most of the cost.
+  var normMemo = { text: null, index: null };
+  function normIndexOfText(text) {
+    if (normMemo.text !== text) { normMemo.text = text; normMemo.index = normIndex(text); }
+    return normMemo.index;
+  }
 
   // Find `needle` in `text` starting near `from`; exact first, then normalised. Returns {start,end} or null.
   function locate(text, needle, from, caseInsensitive) {
@@ -25,12 +32,12 @@
     var idx = text.indexOf(needle, from || 0);
     if (idx === -1 && from) idx = text.indexOf(needle);
     if (idx !== -1) return { start: idx, end: idx + needle.length };
-    var ni = normIndex(text), n = normString(needle);
+    var n = normString(needle);
     if (!n) return null;
-    var hay = ni.norm, nd = n;
-    if (caseInsensitive) { hay = hay.toLowerCase(); nd = nd.toLowerCase(); }
+    var ni = normIndexOfText(text), hay = ni.norm, nd = n;
+    if (caseInsensitive) { hay = ni.lower || (ni.lower = hay.toLowerCase()); nd = nd.toLowerCase(); }
     var nFrom = 0;
-    if (from) { while (nFrom < ni.map.length && ni.map[nFrom] < from) nFrom++; }
+    if (from) { var lo = 0, hi = ni.map.length; while (lo < hi) { var mid = (lo + hi) >> 1; if (ni.map[mid] < from) lo = mid + 1; else hi = mid; } nFrom = lo; }
     var j = hay.indexOf(nd, nFrom);
     if (j === -1 && nFrom) j = hay.indexOf(nd);
     if (j === -1) return null;
@@ -160,11 +167,16 @@
     var allowed = wordsAllowed(n), words = wordsOfText(text), best = null;
     // dist[i]: the fewest words off between the first i words of the needle and some run of the text ending at
     // the word just read; begin[i]: the word that run starts on. One column for each word of the text.
-    var dist = [], begin = [], dist2 = null, begin2 = null, prevKey = null, i, j = 0;
-    while (j < words.length && words[j].start < from) j++;
+    // Three columns are kept and used in turn, so a long text costs no more memory than a short one.
+    var dist = new Array(n + 1), begin = new Array(n + 1), dist2 = null, begin2 = null, prevKey = null, i;
+    var spareD = new Array(n + 1), spareB = new Array(n + 1);
+    var lo = 0, hi = words.length;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (words[mid].start < from) lo = mid + 1; else hi = mid; }
+    var j = lo;
     for (i = 0; i <= n; i++) { dist[i] = i; begin[i] = j; }
     for (; j < words.length && words[j].end <= to; j++) {
-      var key = words[j].key, d = [0], b = [j + 1];
+      var key = words[j].key, d = spareD, b = spareB;
+      d[0] = 0; b[0] = j + 1;
       for (i = 1; i <= n; i++) {
         var best1 = dist[i - 1] + (need[i - 1] === key ? 0 : 1), from1 = begin[i - 1];          // this word for that one
         if (d[i - 1] + 1 < best1) { best1 = d[i - 1] + 1; from1 = b[i - 1]; }                     // a word of the needle is not in the text
@@ -176,6 +188,7 @@
       // for it. A misheard last word is the commoner cause, so the reading as long as the needle is kept.
       var longer = best && d[n] === best.missed && b[n] === best.first && Math.abs(j - b[n] + 1 - n) < Math.abs(best.last - best.first + 1 - n);
       if (d[n] <= allowed && b[n] <= j && (!best || d[n] < best.missed || longer)) best = { first: b[n], last: j, missed: d[n] };
+      spareD = dist2 || new Array(n + 1); spareB = begin2 || new Array(n + 1);
       dist2 = dist; begin2 = begin; dist = d; begin = b; prevKey = key;
       if (best && !best.missed) break;
     }
