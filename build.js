@@ -53,6 +53,16 @@ const html = read(path.join(root, 'src', 'shell.html'))
       process.exit(1);
     }
   }
+  // Every module is pasted into one scope, so two functions or two variables with one name are one: the later, silently.
+  // (1.12.1: a second wordKey in 03-text.js was replaced by the one in 13-captions.js, and no test of either file alone saw it.)
+  const owner = Object.create(null);
+  manifest.forEach(function (file) {
+    (read(path.join(appDir, file)).match(/^  (?:function|var) [A-Za-z0-9_$]+/gm) || []).forEach(function (line) {
+      const name = line.replace(/^  (?:function|var) /, '');
+      if (owner[name]) { console.error(file + ': ' + name + ' is already defined in ' + owner[name] + '. Every module shares one scope, so the later one would replace the earlier.'); process.exit(1); }
+      owner[name] = file;
+    });
+  });
   manifest.forEach(function (file) {
     const first = read(path.join(appDir, file)).split('\n')[0];
     if (!/^\/\*.*\*\/\s*$/.test(first)) { console.error(file + ': the first line must be a one-line /* banner */ — the build drops it.'); process.exit(1); }

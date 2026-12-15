@@ -399,7 +399,8 @@ names that are never ordinary words, Bible books before a chapter number, and
 the user's listed names are capitalized, and a numbered book is written
 `1st John` or `1 John 2:3` (6). After the answer comes back, joins
 are applied, sentence starts are re-checked, a paragraph that just stops gets
-its period, each verse is located from the short anchors Claude returns,
+its period, each verse is located from the short anchors Claude returns
+(exactly, or else by the closest match: see 6),
 numbers said outside a quotation are written in digits (6), and each
 reference is checked (4.10). Every local change is a row in the change
 table.
@@ -486,6 +487,31 @@ This is the published format, taken from the Luke 1 model:
   is added where a quotation starts partway into a verse. The three periods
   are part of the layout, like the reference: the saved transcript and the
   captions do not carry them.
+- Every verse the edit pass found is set off, wherever its words are in the
+  transcript. The edit pass names a verse by its first and last few words as
+  they would read after its own changes. Those words are often not in the
+  text exactly: the page held one of the changes back because it would have
+  altered what the speaker said (4.1), or the speaker read the verse a little
+  differently from how the Bible prints it ("there I am with them" for
+  "there am I with them"). A verse is never left out of the bolding for
+  that. The page then places it by the closest match: the same words in the
+  same order, setting aside punctuation, capitals and whether a number is a
+  word or a digit, and allowing one word that differs, is missing, is added
+  or has changed places with the next one (two, where eight or more words
+  were given). Fewer than four words must all match. A verse placed this way
+  says so in the list of quotations on the card, so a person checks where it
+  starts and ends.
+- Placing a verse never changes a word of the transcript. It decides only
+  which of the speaker's words are shown as the quotation.
+- A verse that still cannot be found is left as ordinary text, and its row
+  in the list of quotations says so, apart from anything the page has to say
+  about its reference: a doubted reference and a verse that could not be
+  placed are two different things, and correcting the reference does not
+  place the verse. A person can place it by giving the first and the last
+  few words of the verse as they stand in the transcript. The same is
+  offered for a verse placed by the closest match. It is listed as a change
+  made by hand (4.4), and the guide goes back to an Edited Transcript until
+  it is approved again, because the bolding is part of what is published.
 - A guide pulled from Descript keeps its project's name exactly:
   `ED_Isaiah_24_Jones_v1_DS` stays `ED_Isaiah_24_Jones_v1_DS`, so it matches
   the name the CMS expects without retyping. The page reads the book and

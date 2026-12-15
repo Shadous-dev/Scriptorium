@@ -231,11 +231,11 @@
 
   // The books that come in a first and a second (and John in a third). "First John" is written 1st John; with its
   // chapter straight after it, 1 John 2:3.
-  var NUMBERED_BOOKS = 'samuel|kings|chronicles|corinthians|thessalonians|timothy|peter|john';
+  var NUMBERED_BOOK_NAMES = 'samuel|kings|chronicles|corinthians|thessalonians|timothy|peter|john';
   var BOOK_ORDINAL = { first: 1, second: 2, third: 3, '1st': 1, '2nd': 2, '3rd': 3, '1': 1, '2': 2, '3': 3 };
   var ORDINAL_END = ['', 'st', 'nd', 'rd'];
-  var BOOK_NUM_RE = new RegExp('(?<![A-Za-z0-9\'’-])(first|second|third|1st|2nd|3rd|[123])[ \\t]+(' + NUMBERED_BOOKS + ')(?![A-Za-z0-9\'’-])', 'gi');
-  var BOOK_KEY_RE = new RegExp('(?<![a-z0-9])(?:(first|1st)|(second|2nd)|(third|3rd))(?=\\s+(?:' + NUMBERED_BOOKS + ')(?![a-z]))', 'g');
+  var BOOK_NUM_RE = new RegExp('(?<![A-Za-z0-9\'’-])(first|second|third|1st|2nd|3rd|[123])[ \\t]+(' + NUMBERED_BOOK_NAMES + ')(?![A-Za-z0-9\'’-])', 'gi');
+  var BOOK_KEY_RE = new RegExp('(?<![a-z0-9])(?:(first|1st)|(second|2nd)|(third|3rd))(?=\\s+(?:' + NUMBERED_BOOK_NAMES + ')(?![a-z]))', 'g');
   var BOOK_BEFORE_RE = new RegExp('(?:^|[^A-Za-z])(?:' + BOOKS + ')\\.?[ \\t]+$', 'i');
   var REF_LIST_BEFORE_RE = /(?:^|[^A-Za-z])(?:chapters?|verses?|vv?\.|ch\.)[ \t]+(?:\d+[ \t]*(?:,|and|through|to|or|[-–])[ \t]*)*$/i;
   var REF_SURE_NEXT_RE = /^,?[ \t]+(?:chapters?|verses?|\d+:\d)/i;
@@ -291,7 +291,7 @@
   var ORDINAL_AFTER_RE = /^(?: and)?[ -](?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|[a-z]+teenth|[a-z]+tieth|hundredth|thousandth|millionth)(?![a-z])/i;
   var FRACTION_AFTER_RE = /^[ -](?:halves|thirds|fourths|fifths|sixths|sevenths|eighths|ninths|tenths|quarters?|hundredths|thousandths)(?![a-z])/i;
   var COUNTED_BEFORE_RE = /(?:^|[^A-Za-z])(?:chapters?|verses?|number)[ \t]+$/i;        // "chapter one", "verse one", "number one"
-  var NUMBERED_BEFORE_RE = new RegExp('(?:^|[^A-Za-z0-9])(?:First|Second|Third|1st|2nd|3rd|[123])[ \\t]+(?:' + NUMBERED_BOOKS.split('|').map(cap).join('|') + ')[ \\t]+$');   // "First Peter one"
+  var NUMBERED_BEFORE_RE = new RegExp('(?:^|[^A-Za-z0-9])(?:First|Second|Third|1st|2nd|3rd|[123])[ \\t]+(?:' + NUMBERED_BOOK_NAMES.split('|').map(cap).join('|') + ')[ \\t]+$');   // "First Peter one"
   var YEAR_BEFORE_RE = /(?:^|[^A-Za-z])(?:year|AD|A\.D\.)[ \t]+$/, YEAR_AFTER_RE = /^[ \t]+(?:BC|AD|B\.C\.|A\.D\.)(?![A-Za-z])/;
   var ONE_BESIDE_RE = /^ (?:or|to|through) $/i;                                            // "one or two", "one to three"
   var PAIR_TOKEN = '\\d{1,3}|' + SAID_UPTO;

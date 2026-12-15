@@ -12,7 +12,7 @@ Claude artifact: one web page, opened inside Claude.
 > [One source of truth](#one-source-of-truth).
 
 **Live tool:** [The Scriptorium](https://claude.ai/artifact/FraE4AkPkEJNUrsuoABCRp),
-version 1.12.0, published 2026-12-14. It opens for members of the Through the Word organization on
+version 1.13.0, published 2026-12-15. It opens for members of the Through the Word organization on
 Claude. This is the one published copy; see [Publishing](#publishing).
 
 ---
@@ -396,6 +396,7 @@ test/
   export.test.js           checks the PDF and web-page downloads: every word in order, and a well-formed PDF
   script-status.test.js    checks the badge and count that say whether a written script was used (4.9)
   script-punctuation.test.js  checks that punctuation the written script agrees with is left alone, and that no word ever changes (4.9)
+  verse-placing.test.js    checks that every verse the edit pass found is set off: by the closest match, or by hand (6)
   numbers.test.js          checks numbers in digits, numbered books, a chapter and verse said as a pair, and verses read in part (6)
   recently-deleted.test.js checks the trash can's question, Recently deleted, Put back and the three days (4.5)
   library-shelves.test.js  checks the front page's Old Testament, New Testament and Other folders
@@ -436,6 +437,7 @@ node test/many-files.test.js  # check each kind of file, and many at once
 node test/export.test.js      # check the PDF and web-page downloads
 node test/script-status.test.js  # check the written-script badge and count
 node test/numbers.test.js     # check numbers in digits, numbered books, and verses read in part
+node test/verse-placing.test.js    # check that every verse found is set off, by the closest match or by hand
 node test/recently-deleted.test.js  # check deleting, Recently deleted and Put back
 node test/library-shelves.test.js   # check the front page's folders
 node test/drive-folder.test.js   # check sending to one Google Drive folder
@@ -498,6 +500,7 @@ was published from. `git show v1.0.0:dist/index.html` gets you back to it.
 | Tag | What it is |
 |---|---|
 | `v1.12.0` | Every number that is said is written in digits, apart from "one" by itself, ordinals and quoted scripture. A chapter and verse said as a bare pair is a reference. Numbered books are `1st John`, and `1 John 2:3` with a chapter. A verse read in part is set off with its reference and closes with three periods. |
+| `v1.13.0` | Every verse the edit pass finds is set in bold. Where its first or last words are not in the transcript exactly, it is placed by the closest match and the card says so. A verse that cannot be found says so on its own row, apart from its reference, and a person can place it by hand. No word of a transcript changes. Looking for verses is quicker, and the build refuses two functions with one name. Published 2026-12-15. |
 | `v1.11.0` | Verses read one straight after another share one reference after the last of them, `(John 13:21-22)`, instead of a reference after every verse. Each verse keeps its own paragraph. |
 | `v1.10.0` | Where the transcript follows the written script word for word and is punctuated the same way, the edit pass no longer changes that punctuation: the suggestion is listed and the transcript is left as it was. |
 | `v1.9.0` | The delete control on a guide is a trash can that asks first. Deleted guides and books, and a cleared book, wait three days in Recently deleted with Put back. The front page groups books under Old Testament, New Testament and Other. Published 2026-12-03. |

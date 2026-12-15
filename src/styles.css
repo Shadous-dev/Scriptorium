@@ -325,6 +325,10 @@ input:disabled, textarea:disabled { cursor: wait; }
 .ref-actions { display: flex; gap: 10px; margin-top: 4px; }
 .verse-picks { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: 5px; font-family: var(--font-body); }
 .verse-why { margin-right: 8px; font-size: 12px; color: var(--ink-faint); }
+.verse-near { display: block; margin-top: 2px; font-family: var(--font-body); font-size: 12.5px; color: var(--ink-soft); }
+.verse-unplaced { margin-top: 4px; }
+.verse-place { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; font-family: var(--font-body); max-width: 60ch; }
+.verse-place-label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-soft); }
 .verse-ok { display: block; margin-top: 2px; font-family: var(--font-body); font-size: 12px; color: var(--accent); }
 
 /* Narrow screens: the stage name and its buttons each keep to their own line */

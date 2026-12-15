@@ -18,6 +18,13 @@
     return { norm: norm, map: map };
   }
   function normString(str) { return normIndex(String(str || '')).norm.trim(); }
+  // The copy for the text last searched is kept, with its lower-case form once that is asked for: a guide's verses
+  // are each looked for in the same text, and working the copy out again for every one is most of the cost.
+  var normMemo = { text: null, index: null };
+  function normIndexOfText(text) {
+    if (normMemo.text !== text) { normMemo.text = text; normMemo.index = normIndex(text); }
+    return normMemo.index;
+  }
 
   // Find `needle` in `text` starting near `from`; exact first, then normalised. Returns {start,end} or null.
   function locate(text, needle, from, caseInsensitive) {
@@ -25,12 +32,12 @@
     var idx = text.indexOf(needle, from || 0);
     if (idx === -1 && from) idx = text.indexOf(needle);
     if (idx !== -1) return { start: idx, end: idx + needle.length };
-    var ni = normIndex(text), n = normString(needle);
+    var n = normString(needle);
     if (!n) return null;
-    var hay = ni.norm, nd = n;
-    if (caseInsensitive) { hay = hay.toLowerCase(); nd = nd.toLowerCase(); }
+    var ni = normIndexOfText(text), hay = ni.norm, nd = n;
+    if (caseInsensitive) { hay = ni.lower || (ni.lower = hay.toLowerCase()); nd = nd.toLowerCase(); }
     var nFrom = 0;
-    if (from) { while (nFrom < ni.map.length && ni.map[nFrom] < from) nFrom++; }
+    if (from) { var lo = 0, hi = ni.map.length; while (lo < hi) { var mid = (lo + hi) >> 1; if (ni.map[mid] < from) lo = mid + 1; else hi = mid; } nFrom = lo; }
     var j = hay.indexOf(nd, nFrom);
     if (j === -1 && nFrom) j = hay.indexOf(nd);
     if (j === -1) return null;
@@ -120,15 +127,100 @@
 
   function isUncertain(v) { return v.confidence === 'low' || !v.canonical; }
 
+  /* ---- Finding a run of words that is nearly there — SOURCE-OF-TRUTH 6 ----
+     Words are compared, not characters: punctuation and capitals are set aside, and a number counts the same
+     as a word or as a digit ("two" and "2"). Nothing here changes the text. It only says where a run of words is. */
+
+  var WORD_NUMBERS = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10',
+    eleven: '11', twelve: '12', thirteen: '13', fourteen: '14', fifteen: '15', sixteen: '16', seventeen: '17', eighteen: '18', nineteen: '19',
+    twenty: '20', thirty: '30', forty: '40', fifty: '50', sixty: '60', seventy: '70', eighty: '80', ninety: '90' };
+  function matchKey(word) {
+    var key = String(word).toLowerCase().replace(/[^a-z0-9]/g, '');
+    return Object.prototype.hasOwnProperty.call(WORD_NUMBERS, key) ? WORD_NUMBERS[key] : key;
+  }
+  // Every word of `text` with where it is: [{ key, start, end }]. A hyphen or a dash parts two words.
+  function wordsOf(text) {
+    var out = [], re = /[^\s—–-]+/g, m;
+    while ((m = re.exec(text))) {
+      var key = matchKey(m[0]);
+      if (!key) continue;                                               // nothing but punctuation
+      var lead = m[0].match(/^[^A-Za-z0-9]*/)[0].length, trail = m[0].match(/[^A-Za-z0-9]*$/)[0].length;
+      out.push({ key: key, start: m.index + lead, end: m.index + m[0].length - trail });
+    }
+    return out;
+  }
+  var wordsMemo = { text: null, words: null };                          // a card asks about one text many times over
+  function wordsOfText(text) {
+    if (wordsMemo.text !== text) wordsMemo = { text: text, words: wordsOf(text) };
+    return wordsMemo.words;
+  }
+  // How many words of a run may be wrong: none of a short run, one of four to seven, two of eight or more.
+  function wordsAllowed(n) { return n < 4 ? 0 : n < 8 ? 1 : 2; }
+
+  // The run of words between characters `from` and `to` of `text` that is closest to `needle`: the same words in
+  // the same order, with at most wordsAllowed of them different, missing, added, or swapped with the next one.
+  // Returns { start, end, missed } in characters — `missed` is how many words were off — or null. The closest
+  // run wins; of two equally close, the earlier.
+  function nearWords(text, needle, from, to) {
+    var need = wordsOf(String(needle || '')).map(function (w) { return w.key; }), n = need.length;
+    if (!n) return null;
+    var allowed = wordsAllowed(n), words = wordsOfText(text), best = null;
+    // dist[i]: the fewest words off between the first i words of the needle and some run of the text ending at
+    // the word just read; begin[i]: the word that run starts on. One column for each word of the text.
+    // Three columns are kept and used in turn, so a long text costs no more memory than a short one.
+    var dist = new Array(n + 1), begin = new Array(n + 1), dist2 = null, begin2 = null, prevKey = null, i;
+    var spareD = new Array(n + 1), spareB = new Array(n + 1);
+    var lo = 0, hi = words.length;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (words[mid].start < from) lo = mid + 1; else hi = mid; }
+    var j = lo;
+    for (i = 0; i <= n; i++) { dist[i] = i; begin[i] = j; }
+    for (; j < words.length && words[j].end <= to; j++) {
+      var key = words[j].key, d = spareD, b = spareB;
+      d[0] = 0; b[0] = j + 1;
+      for (i = 1; i <= n; i++) {
+        var best1 = dist[i - 1] + (need[i - 1] === key ? 0 : 1), from1 = begin[i - 1];          // this word for that one
+        if (d[i - 1] + 1 < best1) { best1 = d[i - 1] + 1; from1 = b[i - 1]; }                     // a word of the needle is not in the text
+        if (dist[i] + 1 < best1) { best1 = dist[i] + 1; from1 = begin[i]; }                       // the text has a word the needle has not
+        if (i > 1 && dist2 && need[i - 1] === prevKey && need[i - 2] === key && need[i - 1] !== key && dist2[i - 2] + 1 < best1) { best1 = dist2[i - 2] + 1; from1 = begin2[i - 2]; }   // two words changed places
+        d[i] = best1; b[i] = from1;
+      }
+      // The same run can be read two ways when its last word is off: as a word short, or with the next word standing in
+      // for it. A misheard last word is the commoner cause, so the reading as long as the needle is kept.
+      var longer = best && d[n] === best.missed && b[n] === best.first && Math.abs(j - b[n] + 1 - n) < Math.abs(best.last - best.first + 1 - n);
+      if (d[n] <= allowed && b[n] <= j && (!best || d[n] < best.missed || longer)) best = { first: b[n], last: j, missed: d[n] };
+      spareD = dist2 || new Array(n + 1); spareB = begin2 || new Array(n + 1);
+      dist2 = dist; begin2 = begin; dist = d; begin = b; prevKey = key;
+      if (best && !best.missed) break;
+    }
+    if (!best) return null;
+    return { start: words[best.first].start, end: words[best.last].end, missed: best.missed };
+  }
+
   // Where a verse sits in the corrected text. New results carry two short anchors (the first
   // and last few words); older saved results carry the whole quote. Either way the text itself
   // is the source — the span is found here, not re-typed by the editor.
+  //
+  // SOURCE-OF-TRUTH 6: the anchors are the verse as it would read after the editor's own changes. Where the page
+  // held one of those back, or the speaker read the verse a little differently, they are not in the text exactly,
+  // and the verse is then placed by the closest match (nearWords). `loose` on the result says so.
+  var VERSE_REACH = 2500;              // characters: a verse's last words are looked for no further than this from its first
   function verseSpan(text, v, from) {
     if (v.startsWith) {
-      var head = locate(text, v.startsWith, from || 0, true); if (!head) return null;
-      var tail = v.endsWith ? locate(text, v.endsWith, head.start, true) : null;
-      if (!tail || tail.start < head.start || tail.end - head.start > 2500) return null;
-      return { start: head.start, end: tail.end };
+      var loose = false;
+      var head = locate(text, v.startsWith, from || 0, true);
+      if (!head) {
+        head = nearWords(text, v.startsWith, from || 0, text.length) || (from ? nearWords(text, v.startsWith, 0, text.length) : null);
+        if (!head) return null;
+        if (head.missed) loose = true;
+      }
+      if (!v.endsWith) return null;
+      var tail = locate(text, v.endsWith, head.start, true);
+      if (!tail || tail.start < head.start || tail.end - head.start > VERSE_REACH) {
+        tail = nearWords(text, v.endsWith, head.start, head.start + VERSE_REACH);
+        if (!tail) return null;
+        if (tail.missed) loose = true;
+      }
+      return loose ? { start: head.start, end: tail.end, loose: true } : { start: head.start, end: tail.end };
     }
     var quote = String(v.quote || ''); if (!quote) return null;
     var q = locate(text, quote, from || 0, true);
@@ -164,7 +256,7 @@
       if (tail) en += tail[0].length;
       // A full stop or comma left outside the closing mark goes with the verse, not at the head of the next paragraph.
       if ((close || tail) && /^[.,](?=\s|$)/.test(text.slice(en))) en += 1;
-      hits.push({ start: st, end: en, verse: v, index: vi });
+      hits.push({ start: st, end: en, verse: v, index: vi, loose: !!q.loose });
       cursor = Math.max(cursor, en);
     });
     hits.sort(function (a, b) { return a.start - b.start; });
@@ -189,6 +281,7 @@
       inner = normalizeVerseQuotes(inner);
       if (h.verse.partial === true) inner = trailOff(inner);
       blocks.push({ type: 'verse', text: inner, ref: refLabel(h.verse), uncertain: isUncertain(h.verse), note: String(h.verse.note || ''), index: h.index });
+      if (h.loose) blocks[blocks.length - 1].loose = true;                // placed by the closest match: the card says so (6)
       pos = h.end;
     });
     prose(text.slice(pos));
