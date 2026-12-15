@@ -4,7 +4,7 @@
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (6). None of this calls Claude, and the instructions sent with a guide do not change. The artifact's connector list does not change.
 
-Not yet published.
+Published 2026-12-15. To go back: publish `dist/index.html` from the tag `v1.12.0`, which is byte for byte what was live before.
 
 What happened
 - On guides in Matthew, some verses were listed under **Scripture used** but were not block-quoted or bold in the transcript: "6 of 9 set in bold (the rest could not be found in the text)". They were often the same verses that had a reference to check, so it looked as if a doubted reference kept a verse out of the bolding, and correcting the reference did not bring it back.
