@@ -376,7 +376,7 @@
     collapsed = {};
     (prefGet('collapsed.' + book, []) || []).forEach(function (id) { collapsed[id] = true; });
   }
-  function resetBookUi() { flash = null; saveError = null; editState = null; editStarting = false; confirmState = null; captionOpen = {}; captionMemo = {}; pull = null; writtenPick = {}; refEdit = null; }
+  function resetBookUi() { flash = null; saveError = null; editState = null; editStarting = false; confirmState = null; captionOpen = {}; captionMemo = {}; pull = null; writtenPick = {}; refEdit = null; spanEdit = null; }
 
   function openBook(id) {
     flushSaves();

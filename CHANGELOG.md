@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.13.0 — every verse found is set in bold, and one that is not says why (2026-12-15)
+
+`SOURCE-OF-TRUTH.md` was amended first, in its own commit (6). None of this calls Claude, and the instructions sent with a guide do not change. The artifact's connector list does not change.
+
+Not yet published.
+
+What happened
+- On guides in Matthew, some verses were listed under **Scripture used** but were not block-quoted or bold in the transcript: "6 of 9 set in bold (the rest could not be found in the text)". They were often the same verses that had a reference to check, so it looked as if a doubted reference kept a verse out of the bolding, and correcting the reference did not bring it back.
+- The two are separate. The edit pass names each verse by its first and last few words *as they would read after its own changes*. The page then looks for those words in the text. Where the page had held one of those changes back because it would have altered what the speaker said, the words were no longer in the text, and the page gave up on the whole verse:
+  - Matthew 14:1-2: the edit pass gave "At that time, Herod the tetrarch"; the transcript still read "At that time, Herod, the Trekarch".
+  - Matthew 18:16-20: the edit pass gave "there am I with them", as the NIV prints it; the speaker said "there I am with them", and the page rightly kept that.
+- A teacher who paraphrases a verse a little sets both off at once: the written script's reference is doubted, and the edit pass's words do not match. That is why the two went together.
+- A verse that was not placed also lost its protection from the number rule of 1.12.0: "if two of you" became "if 2 of you" inside the verse.
+
+What changed
+- **A verse is placed by the closest match when its words are not in the text exactly.** The same words in the same order, setting aside punctuation, capitals and whether a number is a word or a digit, and allowing one word that differs, is missing, is added or has changed places with the next (two, where eight or more words were given). Fewer than four words must all match. Words that are in the text exactly are always used first. No word of the transcript changes: this decides only which of the speaker's words are shown as the quotation.
+- **The card says so.** A verse placed this way has a line under it in the list of quotations: "Set in bold by its closest match … Check where it starts and ends." The heading counts them.
+- **A verse that still cannot be found says so on its own row**: "Not set in bold: the page could not find these words in the transcript. This is separate from the reference." The old heading said only that "the rest could not be found", not which.
+- **A person can place a verse by hand.** **Place it by hand** (or **Change its words** on a closest match) opens two boxes: the first few words of the verse and its last few, as they stand in the transcript. It is refused, with the reason, if the words are not there or run into the verse before. It is listed as a change made by hand, and the guide goes back to an Edited Transcript until it is approved again.
+- Numbers inside a verse placed by the closest match stay as the Bible prints them, from the next edit on.
+- **The build refuses two functions or two variables with one name.** Every module shares one scope, so the later of two silently replaces the earlier. A helper written for this change had the name of one in the captions code, and only a test of the whole page saw it. One pair already in the code (`NUMBERED_BOOKS`, in the edit rules and in the Descript names) worked only because of the order the modules load in; the first is now `NUMBERED_BOOK_NAMES`. Nothing it does has changed.
+
+What it does not do
+- It does not fix the misheard word. "Trekarch" stays "Trekarch" until a person corrects it by hand or the edit pass's fix is one the page accepts. The verse is set off either way.
+- It cannot place a verse whose first or last words are off by more than the rule allows, or one the edit pass gave no last words for. Those say "Not set in bold" and can be placed by hand.
+- A closest match can start or end a word out. That is why it is marked.
+- Guides already edited are placed by the new rule as soon as the page is reloaded, with no new edit. Numbers already written in digits inside a verse ("if 2 of you") stay that way until the guide is edited again or corrected by hand.
+- The reference checks are unchanged. "The written script has Matthew 14:3 beside this quotation" on a verse that is Matthew 14:1-2 is a separate question, about how the written script is laid out.
+
+Tests
+- `test/verse-placing.test.js` (15): both guides from the report, word for word; two more cases from a real guide in the store (Matthew 15, where 8 of 10 verses were placed before and all 10 are now); that no word of the transcript changes; what counts as a match and what does not; exact words first; verses in order; the reach; numbers inside a placed verse; what the card says; placing by hand and its refusals; one run through the edit pass with a change held back; markup shown as text; and a 480,000-character transcript of near-misses, timed.
+
 ## 1.12.0 — numbers in digits, numbered books, and verses read in part (2026-12-14)
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (5, 6, 4.9).

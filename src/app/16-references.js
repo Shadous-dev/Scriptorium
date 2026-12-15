@@ -329,7 +329,7 @@
     saveSection(id).then(saveMeta);
   }
   function startRefEdit(id, i) {
-    refEdit = { id: id, i: i }; paintSection(id);
+    spanEdit = null; refEdit = { id: id, i: i }; paintSection(id);
     var box = root.querySelector('[data-ref-input]');
     if (box) { try { box.focus(); box.select(); } catch (e) {} }
   }
@@ -342,3 +342,51 @@
     saveSection(id).then(saveMeta);
   }
   function cancelRefEdit() { var id = refEdit && refEdit.id; refEdit = null; if (id) paintSection(id); }
+
+  /* ---- Placing a verse by hand — SOURCE-OF-TRUTH 6. Only ever by a person, and always listed (4.4). ----
+     The edit pass names a verse by its first and last few words. Where the page cannot find them, even by the
+     closest match, a person gives the words as they stand in the transcript. No word of the transcript changes. */
+
+  var spanEdit = null;                 // { id, i } while the first and last words of one verse are being typed
+
+  // Which verses of a guide are set off, by their place in s.verses: { i: 'exact' | 'loose' }. A verse not there is not set off.
+  function versePlaces(blocks) {
+    var out = {};
+    (blocks || []).forEach(function (b) { if (b.type === 'verse') out[b.index] = b.loose ? 'loose' : 'exact'; });
+    return out;
+  }
+  function anchorText(text) { return String(text == null ? '' : text).replace(/\s+/g, ' ').replace(/^[\s"“”'‘’]+/, '').replace(/[\s"“”'‘’]+$/, '').slice(0, 200); }
+
+  // Places verse `i` of a guide between the words given. Returns '' when done, else why it was not.
+  function setVerseWords(id, i, first, last) {
+    var s = findSection(id), v = s && s.verses && s.verses[i];
+    if (!v) return 'That quotation isn’t there any more.';
+    first = anchorText(first); last = anchorText(last);
+    if (wordsOf(first).length < 2 || wordsOf(last).length < 2) return 'Give the first few words of the verse and its last few words, at least two of each, copied from the Edited Transcript.';
+    var probe = Object.create(s), trial = {};
+    Object.keys(v).forEach(function (k) { trial[k] = v[k]; });
+    trial.startsWith = first; trial.endsWith = last; delete trial.quote;
+    probe.verses = s.verses.slice(); probe.verses[i] = trial;
+    if (!versePlaces(layoutBlocks(probe))[i]) return 'Those words could not be found in the Edited Transcript, or they run into the verse before. Copy the first few words of the verse and its last few words as they stand in the transcript.';
+    var was = v.startsWith ? v.startsWith + ' … ' + (v.endsWith || '') : String(v.quote || '');
+    if (first === v.startsWith && last === v.endsWith) return '';
+    s.edits = (s.edits || []).concat([{ find: was || '(not placed)', replace: first + ' … ' + last, kind: 'hand', note: 'verse — where it starts and ends, set by hand' }]);
+    s.changeCount = s.edits.length;
+    v.startsWith = first; v.endsWith = last; delete v.quote; v.placedByHand = true;
+    clearApproval(s); touchBook();              // which words are set off as Scripture is part of what is published
+    return '';
+  }
+  function startSpanEdit(id, i) {
+    refEdit = null; spanEdit = { id: id, i: i }; paintSection(id);
+    var box = root.querySelector('[data-span-first]');
+    if (box) { try { box.focus(); box.select(); } catch (e) {} }
+  }
+  function saveSpanEdit() {
+    if (!spanEdit) return;
+    var a = root.querySelector('[data-span-first]'), b = root.querySelector('[data-span-last]'), id = spanEdit.id;
+    var problem = setVerseWords(id, spanEdit.i, a ? a.value : '', b ? b.value : '');
+    if (problem) { showFlash(problem); return; }
+    spanEdit = null; paint();
+    saveSection(id).then(saveMeta);
+  }
+  function cancelSpanEdit() { var id = spanEdit && spanEdit.id; spanEdit = null; if (id) paintSection(id); }

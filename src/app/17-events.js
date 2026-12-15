@@ -57,6 +57,9 @@
     if (action === 'ref-edit') { startRefEdit(id, Number(btn.dataset.i)); return; }
     if (action === 'ref-save') { saveRefEdit(); return; }
     if (action === 'ref-cancel') { cancelRefEdit(); return; }
+    if (action === 'span-edit') { startSpanEdit(id, Number(btn.dataset.i)); return; }
+    if (action === 'span-save') { saveSpanEdit(); return; }
+    if (action === 'span-cancel') { cancelSpanEdit(); return; }
     if (action === 'use-ref') { useSuggestedRef(id, Number(btn.dataset.i), btn.dataset.ref || ''); return; }
     if (action === 'hand-edit') { startHandEdit(id); return; }
     if (action === 'hand-save') { saveHandEdit(id); return; }

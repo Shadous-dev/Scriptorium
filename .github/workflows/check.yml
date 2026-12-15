@@ -46,6 +46,8 @@ jobs:
         run: node test/script-punctuation.test.js
       - name: Numbers in digits, numbered books, and verses read in part
         run: node test/numbers.test.js
+      - name: Every verse found is set off, by the closest match or by hand
+        run: node test/verse-placing.test.js
       - name: Deleted guides and books wait three days and can be put back
         run: node test/recently-deleted.test.js
       - name: The front page's Testament folders

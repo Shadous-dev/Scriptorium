@@ -33,7 +33,7 @@
     var fresh = newSection();
     state.sections = [fresh];
     state.lastEditAt = null; state.lastPass = null; state.approved = false; state.docResult = null; touchBook();
-    collapsed = {}; persistCollapsed(); captionOpen = {}; captionMemo = {}; writtenPick = {}; refEdit = null;
+    collapsed = {}; persistCollapsed(); captionOpen = {}; captionMemo = {}; writtenPick = {}; refEdit = null; spanEdit = null;
     confirmState = null; clearing = true; trashOpen = true;
     paint();
     var failed = 0, chain = Promise.resolve();

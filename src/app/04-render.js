@@ -45,8 +45,10 @@
     var unappliedHtml = (s.unapplied && s.unapplied.length) ? '<div class="detail-block"><h4>Suggested but couldn’t be placed — check by hand</h4>' + changeTable(s.unapplied, 'Looked for', 'Wanted to make it') + '</div>' : '';
     var placed = blocks.filter(function (b) { return b.type === 'verse'; }).length;
     var checks = refChecks(s), toCheck = flaggedRefs(s), sid = escAttr(s.id);
+    var places = versePlaces(blocks), nearly = Object.keys(places).filter(function (k) { return places[k] === 'loose'; }).length;
     var versesHtml = (s.verses && s.verses.length) ?
-      '<div class="detail-block"><h4>Scripture used — ' + placed + ' of ' + s.verses.length + ' set in bold' + (placed < s.verses.length ? ' (the rest could not be found in the text)' : '') +
+      '<div class="detail-block"><h4>Scripture used — ' + placed + ' of ' + s.verses.length + ' set in bold' + (placed < s.verses.length ? ' · ' + (s.verses.length - placed) + ' not placed, marked below' : '') +
+      (nearly ? ' · ' + nearly + ' placed by the closest match' : '') +
       (toCheck ? ' · ' + toCheck + ' reference' + plural(toCheck) + ' to check' : '') + '</h4>' +
       '<p class="detail-note">Each reference is checked against the chapter this guide is on, what was said aloud, and the written script when there is one. Nothing is changed unless you choose it.</p>' +
       '<ul class="verse-list">' +
@@ -70,8 +72,21 @@
         var picks = check.suggestions.length ? '<span class="verse-picks">' + check.suggestions.map(function (g) {
           return '<button type="button" class="copy-btn" data-action="use-ref"' + at + ' data-ref="' + escAttr(g.ref) + '">Use ' + esc(g.ref) + '</button><span class="verse-why">from ' + esc(g.why) + '</span>';
         }).join('') + '</span>' : '';
+        // SOURCE-OF-TRUTH 6: whether the verse is set off is said by itself, apart from anything about its reference.
+        var place = places[i], placing = '';
+        if (spanEdit && spanEdit.id === s.id && spanEdit.i === i) {
+          placing = '<span class="verse-place"><label class="verse-place-label">First words of the verse, as they stand in the transcript<input class="ref-input" data-span-first type="text" value="' + escAttr(v.startsWith || '') + '"></label>' +
+            '<label class="verse-place-label">Its last words<input class="ref-input" data-span-last type="text" value="' + escAttr(v.endsWith || '') + '"></label>' +
+            '<span class="ref-actions"><button type="button" class="link-btn" data-action="span-save">Set in bold</button><button type="button" class="link-btn" data-action="span-cancel">Cancel</button></span></span>';
+        } else if (!place) {
+          placing = '<span class="verse-warn verse-unplaced">Not set in bold: the page could not find these words in the transcript. This is separate from the reference.' +
+            ' <button type="button" class="link-btn" data-action="span-edit"' + at + '>Place it by hand</button></span>';
+        } else if (place === 'loose') {
+          placing = '<span class="verse-near">Set in bold by its closest match, because the words above are not in the transcript exactly. Check where it starts and ends.' +
+            ' <button type="button" class="link-btn" data-action="span-edit"' + at + '>Change its words</button></span>';
+        }
         var settled = flagged ? '' : v.byHand ? '<span class="verse-ok">set by hand</span>' : check.confirmed === 'written' ? '<span class="verse-ok">agrees with the written script</span>' : '';
-        return '<li' + (flagged ? ' class="is-uncertain"' : '') + '><span class="verse-ref">' + label + '</span><span class="verse-quote">“' + esc(short) + '”' + warn + picks + settled + '</span></li>';
+        return '<li' + (flagged ? ' class="is-uncertain"' : '') + '><span class="verse-ref">' + label + '</span><span class="verse-quote">“' + esc(short) + '”' + warn + picks + settled + placing + '</span></li>';
       }).join('') + '</ul></div>' : '';
     var nonsenseHtml = (s.nonsensical && s.nonsensical.length) ?
       '<div class="detail-block"><h4>Doesn’t quite make sense</h4><ul class="flag-list">' +
