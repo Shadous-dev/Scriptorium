@@ -65,7 +65,12 @@ count as Final: what was approved is no longer what Descript has.
   ticks the kinds wanted (the Google Doc, `.srt`, `.vtt`, PDF, web page) and
   names the folder, and every file lands there together (4.11). The Google
   Doc, the PDF and the web page hold Final Transcripts only. Caption files do
-  not wait for approval, here as elsewhere.
+  not wait for approval, here as elsewhere. One call to Google Drive from the
+  page can carry about a megabyte, and a whole book's PDF or web page can be
+  larger than that. Such a file is still sent: whole, by the route the viewer
+  gives for large files where there is one, and otherwise as numbered parts,
+  each a new file that fits, split only between guides. The page says when a
+  file went as parts. A file is never left out quietly for its size.
 - Timed caption files (`.srt` and `.vtt`) for each audio guide: the corrected
   transcript carried on Descript's own timings, so every word of every guide can
   be found by search. A whole book's caption files come down in one download,
