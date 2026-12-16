@@ -4,7 +4,7 @@
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (4.9). None of this calls Claude, and the instructions sent with a guide do not change. The artifact's connector list does not change.
 
-Not published yet. To go back: publish `dist/index.html` from the tag `v1.13.0`.
+Published 2026-12-16. To go back: publish `dist/index.html` from the tag `v1.13.0`, which is byte for byte what was live before.
 
 What happened
 - A book had written scripts for some chapters and not for others. The page said which chapters had none, and the chapters with none were then left out of the edit, as if they could not be edited without one.
