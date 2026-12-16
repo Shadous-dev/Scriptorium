@@ -268,6 +268,17 @@ folded: the written script the edit pass used, one that is matched but that
 the edit pass has not used yet, or none at all. The book says how many of its
 guides stand in each of the three.
 
+A guide with no written script is still edited. The edit pass does all of its
+work on it — grammar, punctuation, misheard names, numbers, scripture — and
+leaves out only the comparison with what the teacher wrote. A missing written
+script is never a reason to leave a guide out of a run. But it is never passed
+over quietly either: before the main button starts a run that takes in guides
+with no written script, the page names them and asks whether to go ahead.
+Going ahead edits every guide in the run; saying no starts nothing, so the
+written scripts can be added first. A guide a person set to "none" is not
+asked about: that was a choice. A guide edited without a written script can
+be redone once it has one, and its card says so.
+
 **4.10 A reference is checked, and never silently changed.**
 The edit pass works out each reference from memory, and it can be wrong: Luke
 24:1 has come back as Luke 1:1. The page checks every reference itself, at no
