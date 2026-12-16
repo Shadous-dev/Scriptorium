@@ -457,7 +457,7 @@ details.gloss-section > * + * { margin-top: 10px; }
 <script id="app-script">
 (function () {
   var root = document.getElementById('app-root');
-  var VERSION = '1.14.1';       // shown at the foot of the page; matches the git tag it was published from
+  var VERSION = '1.15.0';       // shown at the foot of the page; matches the git tag it was published from
 
   /* ==================================================================
      State
@@ -5109,7 +5109,43 @@ details.gloss-section > * + * { margin-top: 10px; }
     return page('', 0);
   }
 
-  // One Drive file may hold a whole book's written scripts. It is cut only at a heading that names a place in
+  // A file with no heading styles (a PDF, plain text) marks a chapter with a short line of its own that opens
+  // with the place: "Psalm 23 | The Lord Is My Shepherd", "PSALM 147", "Luke 24: The Empty Tomb", "Intro to
+  // Psalms | Film Score". After the place comes nothing, or a bar, a colon or a dash and a title: "Psalm 1 by
+  // Sons of Korah" is a sentence, and "Psalm 24:1" is a verse. A PDF often runs a heading into the paragraph
+  // under it, so two marks count however long the line is: a bar straight after the place ("Psalm 44 | Honest
+  // to God Welcome back…"), and the book's name in capitals ("PSALM 31 If you have ever…"), which no sentence
+  // has. One book only: the file's own if its name says one, otherwise the book most of these lines name.
+  var PLAIN_HEAD_MAX = 120, PLAIN_TITLE_MAX = 80;
+  function plainCuts(lines, filePlace) {
+    var found = [], count = {}, first = [];
+    lines.forEach(function (line, n) {
+      if (!line || (n > 0 && lines[n - 1].trim())) return;               // a line of its own: the one before it is empty
+      var short = line.length <= PLAIN_HEAD_MAX, t = line.slice(0, PLAIN_HEAD_MAX + 40).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+      var book = '', part = '', chapter = 0, title = t;
+      var intro = short ? /^intro(?:duction)?\s+to\s+(?:the\s+)?(?:book\s+of\s+)?([^|:–—]+?)\s*(?:$|[|:–—]|\s-\s)/i.exec(t) : null;
+      if (intro && bookName(intro[1])) { book = bookName(intro[1]); part = 'intro'; title = displayBook(book) + ' – Introduction'; }
+      else {
+        var at = findBook(t), rest = at && at.start === 0 ? t.slice(at.end) : '', named = at ? t.slice(at.start, at.end) : '';
+        var caps = /[A-Z]{3}/.test(named) && named === named.toUpperCase();
+        var m = (short ? /^\s+(\d{1,3})\s*(?:$|[|:–—]|-\s)/.exec(rest) : null) || /^\s+(\d{1,3})\s*\|/.exec(rest) || (caps ? /^\s+(\d{1,3})\s+(?=\S)/.exec(rest) : null);
+        if (!m || /^\s+\d{1,3}\s*[:.]\s*\d/.test(rest)) return;
+        book = at.book; chapter = Number(m[1]);
+        if (!chapter || (CHAPTERS[book] && chapter > CHAPTERS[book])) return;
+        if (t.length > PLAIN_TITLE_MAX || !short) title = displayBook(book) + ' ' + chapter;
+      }
+      if (!count[book]) { count[book] = 0; first.push(book); }
+      count[book] += 1;
+      found.push({ line: n, book: book, key: (book + '-' + (part || chapter)).toLowerCase().replace(/[^a-z0-9]+/g, '-'), title: title });
+    });
+    var book = filePlace.book || first.slice().sort(function (a, b) { return count[b] - count[a]; })[0], seen = {};
+    return found.filter(function (c) {
+      if (c.book !== book || seen[c.key]) return false;                  // a second heading for the same place belongs to that script
+      seen[c.key] = true;
+      return true;
+    });
+  }
+  // One file may hold a whole book's written scripts. It is cut only at a heading that names a place in
   // the Bible ("Luke 24", "Chapter 3", "Introduction"), and only when two or more headings name different
   // places. A file whose own name already says which chapter it is stays whole, and so does one with no such
   // headings. Each piece is { key, title, text }: \`key\` says which piece of the file it is.
@@ -5136,6 +5172,7 @@ details.gloss-section > * + * { margin-top: 10px; }
       seen[key] = true;
       cuts.push({ line: n, key: key, title: title.slice(0, 120) });
     });
+    if (cuts.length < 2) cuts = plainCuts(lines, filePlace);            // no heading styles in it: a PDF, or plain text
     if (cuts.length < 2) return whole;
     var parts = [], opening = lines.slice(0, cuts[0].line).join('\n').trim();
     // What stands before the first chapter is usually the book's introduction, and is kept as a script of its own.
@@ -5429,7 +5466,7 @@ details.gloss-section > * + * { margin-top: 10px; }
   // PDF. Reading one takes a library, pdf.js, which is fetched only when a PDF is first chosen. Its second half
   // is meant to run as a worker; the viewer does not let a page start a worker from another site, so that half
   // is loaded into the page itself, which pdf.js then uses in place of a worker.
-  var PDF_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/', PDF_PAGES_MAX = 400, pdfLib = null;
+  var PDF_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/', PDF_PAGES_MAX = 3000, pdfLib = null;
   function loadScript(url) {
     return new Promise(function (resolve, reject) {
       var el = document.createElement('script'), timer = setTimeout(function () { reject({ code: 'pdf_lib' }); }, 30000);
@@ -5465,14 +5502,18 @@ details.gloss-section > * + * { margin-top: 10px; }
     paras.push(cur);
     return paras.map(function (p) { return p.trim(); }).filter(Boolean).join('\n\n');
   }
-  function pdfText(buffer) {
+  // `onPage(page, pages)` is told as each page is read. A PDF with more pages than can be read is refused whole:
+  // it is never read in part.
+  function pdfText(buffer, onPage) {
     return loadPdfLib().then(function (lib) {
       return lib.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, useWorkerFetch: false }).promise;
     }).then(function (doc) {
-      var out = [], n = Math.min(Number(doc.numPages) || 0, PDF_PAGES_MAX), i = 0;
+      var out = [], n = Number(doc.numPages) || 0, i = 0;
+      if (n > PDF_PAGES_MAX) { try { doc.destroy(); } catch (e) {} throw { code: 'pdf_pages' }; }
       function next() {
         if (i >= n) return Promise.resolve();
         i += 1;
+        if (onPage) { try { onPage(i, n); } catch (e) {} }
         return doc.getPage(i).then(function (page) { return page.getTextContent(); }).then(function (tc) { out.push(pdfPageText(tc && tc.items)); }).then(next);
       }
       return next().then(function () {
@@ -5496,14 +5537,14 @@ details.gloss-section > * + * { margin-top: 10px; }
     return type === 'application/pdf' ? 'pdf' : '';
   }
   // The words of one file, read in the page. Nothing here calls Claude (4.6).
-  function readFileText(file) {
+  function readFileText(file, onPage) {
     var kind = fileKind(file);
     if (!kind) return Promise.reject({ code: 'kind' });
     if (kind === 'doc' || kind === 'pages') return Promise.reject({ code: kind });
     if (file.size > (kind === 'pdf' ? WRITTEN_PDF_MAX : WRITTEN_FILE_MAX)) return Promise.reject({ code: 'big' });
     if (kind === 'text') return file.text();
     return file.arrayBuffer().then(function (buf) {
-      return kind === 'docx' ? docxText(buf) : kind === 'odt' ? odtText(buf) : kind === 'rtf' ? rtfText(new Uint8Array(buf)) : pdfText(buf);
+      return kind === 'docx' ? docxText(buf) : kind === 'odt' ? odtText(buf) : kind === 'rtf' ? rtfText(new Uint8Array(buf)) : pdfText(buf, onPage);
     });
   }
   // Why a file was not read, as the end of a sentence that starts with its name.
@@ -5516,6 +5557,8 @@ details.gloss-section > * + * { margin-top: 10px; }
     if (code === 'scanned') return 'is a scanned PDF: pictures of pages, with no text in it to read';
     if (code === 'pdf_lib') return 'is a PDF, and the PDF reader couldn’t be loaded in this view';
     if (code === 'long') return 'is too long to keep in one piece. Save it as two files';
+    if (code === 'long_whole') return 'is too long to keep in one piece, and has no chapter headings to cut it at. Save it as two files';
+    if (code === 'pdf_pages') return 'has more pages than can be read here (the most is ' + PDF_PAGES_MAX.toLocaleString('en-US') + '). Save it as smaller files';
     if (code === 'empty') return 'had nothing in it that could be read';
     return 'couldn’t be read';
   }
@@ -5536,10 +5579,13 @@ details.gloss-section > * + * { margin-top: 10px; }
 
   var writtenFiles = null;           // { step: reading | review | saving | done, items, progress, error, report }
   function fileSourceId(name) { return name ? 'file:' + String(name).toLowerCase().slice(0, 180) : ''; }
-  function fileHas(name) {
-    var id = fileSourceId(name);
-    return writtenIndex.filter(function (w) { return w.source === 'file' && (w.sourceId === id || (!w.sourceId && w.sourceName === name)); })[0] || null;
+  // `key` says which piece of a file that was cut by chapter; a file kept whole has none.
+  function filePieceId(name, key) { var id = fileSourceId(name); return id && key ? id + '#' + key : id; }
+  function fileHas(name, key) {
+    var id = filePieceId(name, key);
+    return writtenIndex.filter(function (w) { return w.source === 'file' && (w.sourceId === id || (!key && !w.sourceId && w.sourceName === name)); })[0] || null;
   }
+  function tooLongToKeep(text) { return text.length > WRITTEN_MAX || jsonBytes({ text: text }) > DOC_MAX_BYTES; }
   function filesProgress(text) { if (writtenFiles) { writtenFiles.progress = text; var p = root.querySelector('.files-progress'); if (p) p.textContent = text; } }
   function filesReady(it) { return it.state === 'ready' || it.state === 'have'; }
   function readWrittenFiles(fileList) {
@@ -5547,7 +5593,7 @@ details.gloss-section > * + * { margin-top: 10px; }
     if (!files.length || writtenForm || writtenBulk || (f && (f.step === 'reading' || f.step === 'saving'))) return Promise.resolve();
     var over = Math.max(0, files.length - WRITTEN_FILES_MAX);
     files = files.slice(0, WRITTEN_FILES_MAX);
-    f = writtenFiles = { step: 'reading', items: [], progress: 'Reading 1 of ' + files.length + '…', report: null,
+    f = writtenFiles = { step: 'reading', items: [], split: [], progress: 'Reading 1 of ' + files.length + '…', report: null,
                          error: over ? 'Only the first ' + WRITTEN_FILES_MAX + ' files were taken. Add the other ' + over + ' after these are saved.' : '' };
     writtenOpen = null; paint();
     var i = 0;
@@ -5555,11 +5601,25 @@ details.gloss-section > * + * { margin-top: 10px; }
       if (i >= files.length || writtenFiles !== f) return Promise.resolve();
       var file = files[i], name = String((file && file.name) || 'Untitled'); i += 1;
       filesProgress('Reading ' + i + ' of ' + files.length + ' — ' + name + '…');
-      return Promise.resolve().then(function () { return readFileText(file); }).then(function (text) {
+      var at = i;
+      function onPage(page, pages) { if (writtenFiles === f && (page === 1 || page % 20 === 0)) filesProgress('Reading ' + at + ' of ' + files.length + ' — ' + name + ' (page ' + page + ' of ' + pages + ')…'); }
+      return Promise.resolve().then(function () { return readFileText(file, onPage); }).then(function (text) {
         text = cleanWritten(text);
         if (!text) throw { code: 'empty' };
-        if (text.length > WRITTEN_MAX || jsonBytes({ text: text }) > DOC_MAX_BYTES) throw { code: 'long' };
-        f.items.push({ n: f.items.length, name: name, title: titleFromName(name), text: text, chars: text.length, state: 'ready', why: '', pick: true, old: '' });
+        // A file that holds a whole book is cut into a written script for each chapter (scope). One with no
+        // chapter headings is kept whole, as it always was.
+        var pieces = splitWritten(text, name);
+        if (pieces.length < 2) {
+          if (tooLongToKeep(text)) throw { code: 'long_whole' };
+          f.items.push({ n: f.items.length, name: name, key: '', title: titleFromName(name), text: text, chars: text.length, state: 'ready', why: '', pick: true, old: '' });
+          return;
+        }
+        f.split.push({ name: name, count: pieces.length });
+        pieces.forEach(function (p) {
+          var long = tooLongToKeep(p.text);
+          f.items.push({ n: f.items.length, name: name, key: p.key, title: p.title, text: long ? '' : p.text, chars: p.text.length, state: long ? 'failed' : 'ready',
+                         why: long ? 'has a part, “' + p.title + '”, that is too long to keep in one piece. Save that part as a file of its own' : '', pick: !long, old: '' });
+        });
       }).catch(function (err) {
         console.warn('Scriptorium: could not read a file', err);
         f.items.push({ n: f.items.length, name: name, title: titleFromName(name), text: '', chars: 0, state: 'failed', why: fileProblem(err), pick: false, old: '' });
@@ -5569,7 +5629,7 @@ details.gloss-section > * + * { margin-top: 10px; }
     return loadWrittenIndex().then(next).then(function () {
       if (writtenFiles !== f) return;
       f.items.forEach(function (it) {
-        var old = it.state === 'ready' ? fileHas(it.name) : null;
+        var old = it.state === 'ready' ? fileHas(it.name, it.key) : null;
         if (old) { it.state = 'have'; it.old = old.id; it.title = old.title; it.pick = false; }
       });
       f.step = 'review'; paint();
@@ -5608,7 +5668,7 @@ details.gloss-section > * + * { margin-top: 10px; }
       if (i >= picked.length || writtenFiles !== f || report.halt) { report.stopped = i < picked.length; return Promise.resolve(); }
       var it = picked[i], title = String(it.title).replace(/\s+/g, ' ').trim(); i += 1;
       filesProgress('Saving ' + i + ' of ' + picked.length + ' — ' + title + '…');
-      return putWritten(it.old || newWrittenId(), writtenDoc(title, it.text, 'file', it.name, fileSourceId(it.name)), it.text).then(function () {
+      return putWritten(it.old || newWrittenId(), writtenDoc(title, it.text, 'file', it.name, filePieceId(it.name, it.key)), it.text).then(function () {
         report.files += 1; if (it.old) report.replaced += 1; else report.saved += 1;
         it.state = 'saved'; it.pick = false; it.text = '';
       }, function (err) {
@@ -5625,6 +5685,7 @@ details.gloss-section > * + * { margin-top: 10px; }
   function filesReportText(f) {
     var out = f.report ? bulkReportText(f.report) : [], unread = f.items.filter(function (it) { return it.state === 'failed'; }).length;
     if (f.report && f.report.stopped) out[out.length - 1] = 'Stopped before the end. What was saved is kept; the rest are still listed below.';
+    if (f.step !== 'reading') (f.split || []).forEach(function (s) { out.push('“' + s.name + '” holds ' + s.count + ' written scripts and was cut at its chapter headings. Each is listed below under its own title.'); });
     if (unread && f.step !== 'reading') out.push(unread + ' file' + plural(unread) + ' could not be read, and ' + (unread === 1 ? 'is' : 'are') + ' named below with the reason.');
     return out;
   }
@@ -5640,7 +5701,7 @@ details.gloss-section > * + * { margin-top: 10px; }
     }).join('') + '</ul>' : '';
     return '<section class="pull-panel written-form">' +
       '<div class="pull-head"><h3>Add files from this computer</h3>' + (busy ? '' : '<button type="button" class="link-btn" data-action="written-files-close">Close</button>') + '</div>' +
-      '<p class="hint">Each file becomes a written script of its own. Its title starts as the file’s name: change any of them before saving. Start a title with the book and chapter (“Luke 24”) so it finds its audio guide.</p>' +
+      '<p class="hint">Each file becomes a written script of its own. Its title starts as the file’s name: change any of them before saving. Start a title with the book and chapter (“Luke 24”) so it finds its audio guide. A file that holds a whole book is cut at its chapter headings, one written script for each.</p>' +
       (report.length && !busy ? '<div class="notice bulk-report">' + report.map(function (line) { return '<p>' + esc(line) + '</p>'; }).join('') + '</div>' : '') +
       (f.error ? '<p class="notice notice-warn">' + esc(f.error) + '</p>' : '') +
       list +

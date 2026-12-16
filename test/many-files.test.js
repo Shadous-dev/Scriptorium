@@ -234,6 +234,96 @@ test('a title is needed before saving; a file too long to keep is refused by nam
   assert.ok(/Only the first 100 files were taken\. Add the other 30/.test(P.ev('writtenFiles').error));
 });
 
+/* ---- One file that holds a whole book (scope). Every word here is made up. ---- */
+
+const FILL = 'the people walked along the river and spoke together about what they had seen that morning in the city'.split(' ');
+const body = (words, seed) => { const out = []; for (let i = 0; i < words; i++) out.push(FILL[(i * 7 + seed) % FILL.length]); return out.join(' ') + '.'; };
+const WHOLE_BOOK = [
+  'Notes for the team, written before any chapter. ' + body(60, 1),
+  'Intro to Psalms | A Made-up Welcome', body(40, 2),
+  'Psalm 1 | The First Made-up Title', body(40, 3),
+  'Psalm 1 by a made-up band is a song worth hearing.',                    // a sentence, not a heading
+  'Psalm 2:7 is quoted here as a verse.',                                   // a verse, not a heading
+  'PSALM 2', body(40, 4),
+  'Psalm 3: A Third Title', body(40, 5),
+  'Luke 4 | A line that names another book', body(20, 6),                   // not this file's book
+  'Psalm 1 | The First Made-up Title', body(20, 7),                         // a second heading for a place already begun
+  'Psalm 4 | Runs On ' + body(60, 8),                                       // a PDF ran the heading into its paragraph: the bar still marks it
+  'PSALM 5 If you have ever ' + body(60, 9),                                // and so does the book in capitals
+  'Psalm 6 is a made-up sentence that opens a paragraph and goes on for a good while longer than a heading would, well past the limit set for one.',
+  'Psalm 151 | Not a chapter of this book', body(20, 10),
+].join('\n\n');
+const WHOLE_TITLES = ['Psalms scripts – before the first heading', 'Psalm – Introduction', 'Psalm 1 | The First Made-up Title', 'PSALM 2', 'Psalm 3: A Third Title', 'Psalm 4', 'Psalm 5'];
+const squeezed = (t) => t.replace(/\s+/g, '');
+
+test('a file with no heading styles is cut where a line of its own opens with the book and chapter, and every word is kept', async () => {
+  const P = await writtenPage(makeStore()), split = P.ev('splitWritten'), place = P.ev('placeOf');
+  const pieces = split(WHOLE_BOOK, 'Psalms scripts.txt');
+  assert.deepStrictEqual(pieces.map((p) => p.title), WHOLE_TITLES);
+  assert.deepStrictEqual(pieces.map((p) => p.key), ['opening', 'psalms-intro', 'psalms-1', 'psalms-2', 'psalms-3', 'psalms-4', 'psalms-5']);
+  assert.strictEqual(squeezed(pieces.map((p) => p.text).join('')), squeezed(WHOLE_BOOK), 'nothing is dropped and nothing is said twice');
+  // Each title says where its piece belongs, so it finds its audio guide.
+  assert.deepStrictEqual(pieces.slice(1).map((p) => { const q = place(p.title); return q.book + ' ' + (q.part || q.chapter); }), ['Psalms intro', 'Psalms 1', 'Psalms 2', 'Psalms 3', 'Psalms 4', 'Psalms 5']);
+  // What is not a heading stays in the script it sits in.
+  assert.ok(/by a made-up band/.test(pieces[2].text) && /quoted here as a verse/.test(pieces[2].text));
+  assert.ok(/names another book/.test(pieces[4].text) && pieces[4].text.split('Psalm 1 | The First Made-up Title').length === 2);
+  assert.ok(/Psalm 6 is a made-up sentence/.test(pieces[6].text) && /Psalm 151 \| Not a chapter/.test(pieces[6].text));
+  // A file that already says which chapter it is stays whole, and so does one where only one place is named.
+  assert.strictEqual(split(WHOLE_BOOK, 'Psalm 23 Jones.txt').length, 1);
+  assert.strictEqual(split('Psalm 3 | Only One\n\n' + body(30, 1) + '\n\nJohn 3 | Another Book\n\n' + body(30, 2), 'notes.txt').length, 1);
+  // A Doc with heading styles is cut at those, as before, and its plain lines are left alone.
+  assert.deepStrictEqual(split('# Luke 1\n\nOne.\n\nLuke 9 | not styled\n\nMore.\n\n# Luke 2\n\nTwo.', 'Luke.md').map((p) => p.title), ['Luke 1', 'Luke 2']);
+});
+
+test('a whole book in one file from the computer is listed as a written script for each chapter, saved, and known again next time', async () => {
+  const S = makeStore(), P = await writtenPage(S);
+  await P.ev('readWrittenFiles')([textFile('Psalms scripts.txt', WHOLE_BOOK), textFile('Luke 9.txt', 'One.')]); await settle();
+  const f = P.ev('writtenFiles');
+  assert.deepStrictEqual(f.items.map((it) => [it.title, it.state, it.pick]), WHOLE_TITLES.map((t) => [t, 'ready', true]).concat([['Luke 9', 'ready', true]]));
+  assert.ok(P.root.innerHTML.includes('“Psalms scripts.txt” holds 7 written scripts and was cut at its chapter headings.'));
+  assert.ok(/matches guides on Psalm 3/.test(P.root.innerHTML) && /Save 8 written scripts/.test(P.root.innerHTML));
+  await P.ev('saveWrittenFiles')(); await settle();
+  const kept = P.ev('writtenIndex');
+  assert.deepStrictEqual(kept.map((w) => w.sourceId).sort(), ['file:luke 9.txt', 'file:psalms scripts.txt#opening', 'file:psalms scripts.txt#psalms-1', 'file:psalms scripts.txt#psalms-2', 'file:psalms scripts.txt#psalms-3', 'file:psalms scripts.txt#psalms-4', 'file:psalms scripts.txt#psalms-5', 'file:psalms scripts.txt#psalms-intro']);
+  const three = kept.filter((w) => w.sourceId === 'file:psalms scripts.txt#psalms-3')[0];
+  assert.deepStrictEqual([three.title, three.book, three.chapter], ['Psalm 3: A Third Title', 'Psalms', 3]);
+  assert.ok(S.store.get('writtenText/' + three.id).text.startsWith('Psalm 3: A Third Title\n\n'));
+  // The same file again: every piece is known, and none is doubled.
+  P.ev('writtenFiles = null');
+  await P.ev('readWrittenFiles')([textFile('Psalms scripts.txt', WHOLE_BOOK)]); await settle();
+  assert.deepStrictEqual(P.ev('writtenFiles').items.map((it) => [it.state, it.pick]), WHOLE_TITLES.map(() => ['have', false]));
+});
+
+test('a book too long to keep whole is kept by chapter; a chapter too long is named; with no headings the file is refused by name', async () => {
+  const P = await writtenPage(makeStore());
+  const long = ['Psalm 1 | One', body(18000, 1), 'Psalm 2 | Two', body(18000, 2), 'Psalm 3 | Three', body(18000, 3)].join('\n\n');
+  assert.ok(long.length > 200000, 'longer than one written script may be');
+  const tooLong = ['Psalm 1 | One', body(100, 1), 'Psalm 2 | Two', 'x'.repeat(200001)].join('\n\n');
+  await P.ev('readWrittenFiles')([textFile('Psalms.txt', long), textFile('Psalms again.txt', tooLong), textFile('no headings.txt', 'y'.repeat(200001))]); await settle();
+  const f = P.ev('writtenFiles');
+  assert.deepStrictEqual(f.items.map((it) => [it.title, it.state, it.pick]), [['Psalm 1 | One', 'ready', true], ['Psalm 2 | Two', 'ready', true], ['Psalm 3 | Three', 'ready', true],
+    ['Psalm 1 | One', 'ready', true], ['Psalm 2 | Two', 'failed', false], ['no headings', 'failed', false]]);
+  assert.ok(/has a part, “Psalm 2 \| Two”, that is too long to keep in one piece/.test(f.items[4].why));
+  assert.ok(/too long to keep in one piece, and has no chapter headings to cut it at/.test(f.items[5].why));
+  assert.ok(P.root.innerHTML.includes('Not read: “no headings.txt” is too long to keep in one piece, and has no chapter headings'));
+});
+
+test('a PDF is read to its last page or not at all, says which page it is on, and is cut by chapter like any other file', async () => {
+  const S = makeStore(), P = await writtenPage(S, { loadScript: pdfStub([]) });
+  const pages = [[line('Psalm 1 | Made-up One', 700, 20), line(body(30, 1), 640)], [line('Psalm 2 | Made-up Two', 700, 20), line(body(30, 2), 640)], [line('PSALM 3 ' + body(30, 3), 700)]];
+  const seen = [];
+  await P.ev('readFileText')(pdfFile('Psalms.pdf', pages), (page, of) => seen.push(page + '/' + of));
+  assert.deepStrictEqual(seen, ['1/3', '2/3', '3/3']);
+  await P.ev('readWrittenFiles')([pdfFile('Psalms.pdf', pages)]); await settle();
+  assert.deepStrictEqual(P.ev('writtenFiles').items.map((it) => [it.title, it.state]), [['Psalm 1 | Made-up One', 'ready'], ['Psalm 2 | Made-up Two', 'ready'], ['Psalm 3', 'ready']]);
+  // More pages than can be read: refused whole and by name, never cut short.
+  P.ev('writtenFiles = null'); P.ev('PDF_PAGES_MAX = 2');
+  await P.ev('readWrittenFiles')([pdfFile('Psalms.pdf', pages)]); await settle();
+  const f = P.ev('writtenFiles');
+  assert.deepStrictEqual(f.items.map((it) => it.state), ['failed']);
+  assert.ok(/has more pages than can be read here \(the most is 2\)/.test(f.items[0].why), f.items[0].why);
+});
+
 test('SECURITY: a file\'s name and words are shown as text, and a file cannot be added while another panel is open', async () => {
   const bad = '<img src=x onerror=alert(1)>.txt', S = makeStore(), P = await writtenPage(S);
   await P.ev('readWrittenFiles')([textFile(bad, '</textarea><script>alert(1)</script>'), { name: '"><script>x</script>.doc', size: 5 }]); await settle();

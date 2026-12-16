@@ -64,7 +64,9 @@ Each audio guide moves through four stages, and each has one name:
    (.docx), PDF, OpenDocument (.odt), rich text (.rtf) and plain text. Each
    becomes its own written script. Its title starts as the file's name and
    can be changed in the list before anything is saved. Files can also be
-   dropped anywhere on the Written Scripts page.
+   dropped anywhere on the Written Scripts page. One file that holds a whole
+   book is cut at its chapter headings, and each chapter is listed as a
+   written script of its own.
 2. **Pull the audio guides from Descript.** Click **Pull from Descript**, open
    the book's folder in the TTW Drive, tick the audio guides you want, and
    pull them. Each gets a card with its 1st Draft Transcript and its timed
@@ -238,8 +240,9 @@ handed to the edit pass with each later guide. None of it calls Claude.
   Sub-folders are counted and left alone; paste a sub-folder's own link to
   bring in what it holds.
 - **A Doc is cut only at headings.** A Doc that holds a whole book is cut
-  where a heading (a Heading style in Google Docs) names a chapter. A Doc
-  with no such headings comes in as one written script.
+  where a heading (a Heading style in Google Docs) names a chapter, or, with
+  no heading styles, where a short line of its own opens with the book and
+  chapter. A Doc with no such headings comes in as one written script.
 - **A book holds up to 1,000 guides** and a Descript folder lists up to 1,000
   projects. Past that the page says so rather than showing part.
 - **Caption files download as a `.zip`.** The Claude viewer does not allow a
@@ -300,13 +303,20 @@ handed to the edit pass with each later guide. None of it calls Claude.
   which the tool does not spend on this (rule 4.6).
 - **A PDF holds lines, not paragraphs.** Lines that follow closely are run
   together and a wider gap starts a new paragraph, so paragraph breaks can
-  differ from the original. The words do not. Up to 400 pages are read.
+  differ from the original. The words do not. Up to 3,000 pages are read; a longer PDF is refused by
+  name, never read in part.
 - **Reading a PDF fetches a library the first time.** pdf.js 3.11.174 is
   loaded from cdnjs only when a PDF is chosen. If the viewer refuses it, the
   file is named with that reason and every other kind still works. PDFs in
   Google Drive do not need it.
-- **One file is one written script.** A file from the computer is not cut at
-  chapter headings. A Doc in Google Drive is.
+- **A whole book in one file is cut only at chapter headings.** In a file
+  with no heading styles, such as a PDF, a heading is a short line of its own
+  that opens with the book and chapter: "Psalm 23 | The Lord Is My Shepherd",
+  "PSALM 147", "Luke 24: The Empty Tomb". A chapter with no such line is not
+  lost: its words stay in the written script of the chapter before it, and
+  its audio guide can still find that script by its wording. To give it a
+  written script of its own, add the heading line to the file and bring the
+  file in again, or choose the script on the guide's card.
 - **The glossary proposes; it does not know.** The names found in a written
   script are words with a capital in the middle of a sentence, so the list
   waiting for approval will hold some that are not Bible terms. Turn those
@@ -506,6 +516,7 @@ was published from. `git show v1.0.0:dist/index.html` gets you back to it.
 | Tag | What it is |
 |---|---|
 | `v1.12.0` | Every number that is said is written in digits, apart from "one" by itself, ordinals and quoted scripture. A chapter and verse said as a bare pair is a reference. Numbered books are `1st John`, and `1 John 2:3` with a chapter. A verse read in part is set off with its reference and closes with three periods. |
+| `v1.15.0` | One file that holds a whole book's written scripts, from the computer or from Drive, is cut into a written script for each chapter, in a PDF or plain text as well as a Doc with heading styles. A PDF is read to its last page (up to 3,000) or refused by name. |
 | `v1.14.1` | A whole book's PDF or web page too large for one call to Google Drive is still sent: whole where the viewer can carry a file beside the call, otherwise as numbered parts split between guides. |
 | `v1.14.0` | A guide with no written script is still edited in full. Before it starts, Edit All Guides names the guides that have none and asks whether to go ahead. |
 | `v1.13.0` | Every verse the edit pass finds is set in bold. Where its first or last words are not in the transcript exactly, it is placed by the closest match and the card says so. A verse that cannot be found says so on its own row, apart from its reference, and a person can place it by hand. No word of a transcript changes. Looking for verses is quicker, and the build refuses two functions with one name. Published 2026-12-15. |

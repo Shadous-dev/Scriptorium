@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.15.0 — a whole book's written scripts in one file, cut by chapter (2026-12-16)
+
+`SOURCE-OF-TRUTH.md` was amended first, in its own commit (scope). None of this calls Claude, and the instructions sent with a guide do not change. The artifact's connector list does not change. This release carries 1.14.1, which was not published on its own.
+
+Not published yet. To go back: publish `dist/index.html` from the tag `v1.14.0`.
+
+What happened
+- **Add files from this computer** was given one PDF holding every written script for Psalms, about 1,500 pages. It answered "is too long to keep in one piece. Save it as two files", and nothing could be done with it from there.
+- Two things stood in the way. A file from the computer was always kept as one written script, and one written script may hold 200,000 characters; this file has over a million. And only the first 400 pages of a PDF were read, with nothing said about the rest.
+
+What changed
+- **One file that holds a whole book is cut into a written script for each chapter**, from the computer as it already was from Google Drive. Each chapter is listed under its own title before anything is saved, and each finds its audio guide by that title.
+- **A PDF or a plain-text file can be cut too.** These have no heading styles, so a heading is a short line of its own that opens with the book and chapter: "Psalm 23 | The Lord Is My Shepherd", "PSALM 147", "Luke 24: The Empty Tomb", "Intro to Psalms | …". A PDF often runs a heading into the paragraph under it, so a bar straight after the chapter, or the book's name in capitals, marks one however long the line is. A sentence ("Psalm 1 by …"), a verse ("Psalm 24:1"), another book's name and a chapter the book does not have are not headings.
+- **Every word is kept.** What stands before the first heading is a written script of its own when it is more than a line or two. A chapter whose heading is not found stays in the written script of the chapter before it.
+- **A PDF is read to its last page, or not at all.** Up to 3,000 pages are read (it was 400, and a longer one was cut short without a word). A longer one is refused by name. While a long PDF is read, the line under it says which page it is on.
+- A file kept by chapter is known again the next time: each chapter is marked as already in the library, and ticking it renews its text.
+- A file with no chapter headings is kept whole, as before. One too long for that now says why: it has no chapter headings to cut it at.
+
+What it does not do
+- It does not guess where a chapter starts when no line says so. Tried on the words of the Psalms file as the page reads them: 109 of the 150 psalms have a heading and get a written script of their own, with the introduction and the notes before it; the other 41 have none in the file and stay with the psalm before them. Their audio guides can still be matched to that script by wording, and the card says "matched by wording". Adding a line such as "Psalm 6 | …" above each in the file, and bringing it in again, gives each its own.
+- The single Add form still keeps one file as one written script.
+
+Checks
+- The Psalms file was read outside the page with a stand-in for the page's PDF reader that joins lines the same way, and the page's own code cut it: 111 pieces, none over the size one written script may hold (the largest about 56,000 characters), and no character dropped. It was not read in the live page; the first time it is brought in there is the last check, the reading of 1,500 pages in particular. None of its words are in this repository.
+- `test/many-files.test.js` (15, was 11), all with made-up words: where a file is and is not cut; a whole book listed, saved and known again; a book too long to keep whole kept by chapter, a chapter too long named, a file with no headings refused by name; a PDF read to its last page or refused, with the page it is on.
+
 ## 1.14.1 — a whole book's PDF too large to send to Google Drive (2026-12-16)
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (scope, 4.11). None of this calls Claude. The artifact's connector list does not change.
