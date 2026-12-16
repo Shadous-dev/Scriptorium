@@ -4,7 +4,7 @@
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (scope). None of this calls Claude, and the instructions sent with a guide do not change. The artifact's connector list does not change. This release carries 1.14.1, which was not published on its own.
 
-Not published yet. To go back: publish `dist/index.html` from the tag `v1.14.0`.
+Published 2026-12-16. To go back: publish `dist/index.html` from the tag `v1.14.0`, which is byte for byte what was live before.
 
 What happened
 - **Add files from this computer** was given one PDF holding every written script for Psalms, about 1,500 pages. It answered "is too long to keep in one piece. Save it as two files", and nothing could be done with it from there.
@@ -30,7 +30,7 @@ Checks
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (scope, 4.11). None of this calls Claude. The artifact's connector list does not change.
 
-Not published yet. To go back: publish `dist/index.html` from the tag `v1.14.0`.
+Not published on its own: it went out as part of 1.15.0 on 2026-12-16.
 
 What happened
 - **Send it all to one Google Drive folder**, with PDF ticked and one file for the whole book, answered "Nothing was sent. 1 could not be sent: genesis transcripts.pdf" for a book of 58 Final Transcripts. The Google Doc and the caption files for the same book had gone to the same folder minutes before.
