@@ -86,7 +86,15 @@ count as Final: what was approved is no longer what Descript has.
   scripts, each becoming a written script of its own. Many can be brought in
   at once from the computer too: any number of Word, PDF, OpenDocument,
   rich-text and plain-text files, each read in the page and kept under its
-  own title.
+  own title. One file that holds a whole book's written scripts, from Drive
+  or from the computer, is cut into one written script for each chapter. It
+  is cut only where a heading names a place in the Bible: a styled heading,
+  or, in a file with no heading styles such as a PDF, a short line of its
+  own that opens with the book and chapter ("Psalm 23 | The Lord Is My
+  Shepherd"). Every word of the file is kept, in the piece it sits in; a
+  chapter whose heading is not found stays with the chapter before it. A
+  file with no such headings is kept whole, and one too long to keep whole
+  is refused by name. A file is never read in part without saying so.
 - Learning from its own use, so the same problem is not fixed twice. When a
   guide is approved as a Final Transcript, the misheard words that were put
   right in it are written down. So are the names in each written script. A
