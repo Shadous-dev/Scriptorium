@@ -366,7 +366,7 @@
       (confirmState.warn ? '<p class="modal-warn">' + esc(confirmState.warn) + '</p>' : '') +
       '<div class="modal-actions">' +
       '<button type="button" class="btn btn-ghost" data-action="confirm-cancel">' + esc(confirmState.cancelLabel || 'Cancel') + '</button>' +
-      '<button type="button" class="btn btn-danger" data-action="confirm-ok">' + esc(confirmState.confirmLabel) + '</button>' +
+      '<button type="button" class="btn ' + (confirmState.confirmClass || 'btn-danger') + '" data-action="confirm-ok">' + esc(confirmState.confirmLabel) + '</button>' +
       '</div></div></div>'
     );
   }
@@ -513,7 +513,7 @@
       '<details class="tip"><summary>How this works</summary><ol>' +
       '<li>Click <strong>Pull from Descript</strong> and pick the audio guides to bring in. Each gets a card below, named exactly as its Descript project is, with its <strong>1st Draft Transcript</strong> (what Descript heard) and its timed captions. Or paste a transcript into a card by hand — use <strong>+ Add Guide</strong> for as many as the plan needs.</li>' +
       '<li>List any names or terms Descript’s AI likely misheard under <strong>Words to Search For</strong>. Terms the team has approved in the <strong>Glossary</strong> (on the front page) are passed along by themselves.</li>' +
-      '<li>If the teacher’s <strong>written script</strong> has been added (front page › Written Scripts), each card says which one it is matched to. It is a reference only: evidence for a misheard word, a question mark, or where a sentence ends. The transcript is never changed to match it.</li>' +
+      '<li>If the teacher’s <strong>written script</strong> has been added (front page › Written Scripts), each card says which one it is matched to. It is a reference only: evidence for a misheard word, a question mark, or where a sentence ends. The transcript is never changed to match it. A guide with no written script is still edited in full: <strong>Edit All Guides</strong> names the guides that have none and asks before it starts.</li>' +
       '<li>Click <strong>Edit All Guides</strong> to fix grammar, catch misheard words, and flag anything that still doesn’t make sense. The result is the <strong>Edited Transcript</strong>. Bible verses and their references come back in <strong>bold</strong> — their wording is left alone apart from misheard words, which are listed separately. Each finished guide is saved on its own, so you can stop and resume anytime.</li>' +
       '<li>The edit pass may only fix punctuation, capitals and words Descript misheard. Anything that would change the speaker’s words is listed as a suggestion and <strong>not applied</strong>, and a quotation that may not match the verse is listed <strong>for the teacher</strong>. For a small fix of your own, use <strong>Edit by hand</strong>.</li>' +
       '<li>Check the scripture. Every reference is checked against the chapter the guide is on, what was said aloud, and the written script. Where one looks wrong, the likelier references are listed — click one to use it, or <strong>Change</strong> to type your own.</li>' +

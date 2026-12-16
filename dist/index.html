@@ -457,7 +457,7 @@ details.gloss-section > * + * { margin-top: 10px; }
 <script id="app-script">
 (function () {
   var root = document.getElementById('app-root');
-  var VERSION = '1.13.0';       // shown at the foot of the page; matches the git tag it was published from
+  var VERSION = '1.14.0';       // shown at the foot of the page; matches the git tag it was published from
 
   /* ==================================================================
      State
@@ -1302,7 +1302,7 @@ details.gloss-section > * + * { margin-top: 10px; }
       (confirmState.warn ? '<p class="modal-warn">' + esc(confirmState.warn) + '</p>' : '') +
       '<div class="modal-actions">' +
       '<button type="button" class="btn btn-ghost" data-action="confirm-cancel">' + esc(confirmState.cancelLabel || 'Cancel') + '</button>' +
-      '<button type="button" class="btn btn-danger" data-action="confirm-ok">' + esc(confirmState.confirmLabel) + '</button>' +
+      '<button type="button" class="btn ' + (confirmState.confirmClass || 'btn-danger') + '" data-action="confirm-ok">' + esc(confirmState.confirmLabel) + '</button>' +
       '</div></div></div>'
     );
   }
@@ -1449,7 +1449,7 @@ details.gloss-section > * + * { margin-top: 10px; }
       '<details class="tip"><summary>How this works</summary><ol>' +
       '<li>Click <strong>Pull from Descript</strong> and pick the audio guides to bring in. Each gets a card below, named exactly as its Descript project is, with its <strong>1st Draft Transcript</strong> (what Descript heard) and its timed captions. Or paste a transcript into a card by hand — use <strong>+ Add Guide</strong> for as many as the plan needs.</li>' +
       '<li>List any names or terms Descript’s AI likely misheard under <strong>Words to Search For</strong>. Terms the team has approved in the <strong>Glossary</strong> (on the front page) are passed along by themselves.</li>' +
-      '<li>If the teacher’s <strong>written script</strong> has been added (front page › Written Scripts), each card says which one it is matched to. It is a reference only: evidence for a misheard word, a question mark, or where a sentence ends. The transcript is never changed to match it.</li>' +
+      '<li>If the teacher’s <strong>written script</strong> has been added (front page › Written Scripts), each card says which one it is matched to. It is a reference only: evidence for a misheard word, a question mark, or where a sentence ends. The transcript is never changed to match it. A guide with no written script is still edited in full: <strong>Edit All Guides</strong> names the guides that have none and asks before it starts.</li>' +
       '<li>Click <strong>Edit All Guides</strong> to fix grammar, catch misheard words, and flag anything that still doesn’t make sense. The result is the <strong>Edited Transcript</strong>. Bible verses and their references come back in <strong>bold</strong> — their wording is left alone apart from misheard words, which are listed separately. Each finished guide is saved on its own, so you can stop and resume anytime.</li>' +
       '<li>The edit pass may only fix punctuation, capitals and words Descript misheard. Anything that would change the speaker’s words is listed as a suggestion and <strong>not applied</strong>, and a quotation that may not match the verse is listed <strong>for the teacher</strong>. For a small fix of your own, use <strong>Edit by hand</strong>.</li>' +
       '<li>Check the scripture. Every reference is checked against the chapter the guide is on, what was said aloud, and the written script. Where one looks wrong, the likelier references are listed — click one to use it, or <strong>Change</strong> to type your own.</li>' +
@@ -5823,7 +5823,7 @@ details.gloss-section > * + * { margin-top: 10px; }
     if (st.kind === 'ready') return { label: 'Script ready: ' + st.title, cls: 'script-ready',
       tip: 'The edit pass will compare this transcript with the written script “' + st.title + '”' + how + '.' };
     if (st.kind === 'off') return { label: 'No script, by choice', cls: 'script-none', tip: 'Someone chose to use no written script for this guide, so the edit pass has nothing to compare the transcript with.' };
-    return { label: 'No script', cls: 'script-none', tip: 'No written script is matched to this guide, so the edit pass has nothing to compare the transcript with. Add one under Written Scripts, or choose one on this card.' };
+    return { label: 'No script', cls: 'script-none', tip: 'No written script is matched to this guide. It is still edited in full; the edit pass only has nothing the teacher wrote to compare the transcript with. Add one under Written Scripts, or choose one on this card.' };
   }
   function scriptBadge(s) {
     if (!writtenReady || !hasTranscript(s)) return '';
@@ -7479,7 +7479,50 @@ details.gloss-section > * + * { margin-top: 10px; }
     catch (err) { console.warn('Scriptorium: the book could not be saved after the edit run', err); }
   }
 
-  // The main button. Every guide that needs an edit — never edited, changed since, or left unfinished — joins the queue.
+  /* The main button asks first when guides it is about to edit have no written script (4.9). They are still
+     edited, in full: a missing written script is never a reason to leave a guide out of a run, and it is never
+     passed over quietly either. Saying no starts nothing, so the written scripts can be added first. A guide a
+     person set to "none" is not asked about: that was a choice. */
+  var EDIT_ASK_NAMES = 12;              // guides named in the question; past that, the rest are counted
+  function guidesToEdit() { return state.sections.filter(needsEdit).filter(function (s) { return s.status !== 'editing' && !editWaiting(s.id); }); }
+  function withoutScript(list) {
+    if (!writtenReady) return [];        // the library could not be read: nothing is claimed either way
+    return list.filter(function (s) { return s.writtenId !== 'none' && !matchWritten(s); });
+  }
+  function noScriptQuestion(all, missing) {
+    var n = missing.length, m = all.length;
+    var names = missing.slice(0, EDIT_ASK_NAMES).map(function (s) { return s.name || 'Untitled guide'; }).join('; ') +
+      (n > EDIT_ASK_NAMES ? '; and ' + (n - EDIT_ASK_NAMES) + ' more' : '');
+    var lead = m === 1 ? 'The guide about to be edited has no written script: '
+      : n === m ? (n === 2 ? 'Neither' : 'None') + ' of the ' + m + ' guides about to be edited has a written script: '
+      : n + ' of the ' + m + ' guides about to be edited ' + (n === 1 ? 'has' : 'have') + ' no written script: ';
+    return {
+      title: n === 1 ? 'Edit 1 guide with no written script?' : 'Edit ' + n + ' guides with no written script?',
+      body: lead + names + '. ' + (n === 1 ? 'It' : 'They') + ' will still be edited in full — grammar, punctuation, names, numbers and scripture. ' +
+        'Only the comparison with what the teacher wrote is left out. To add ' + (n === 1 ? 'its written script' : 'their written scripts') + ' first, choose Not yet and open Written Scripts on the front page.',
+      warn: '', cancelLabel: 'Not yet', confirmClass: 'btn-edit',
+      confirmLabel: m === 1 ? 'Edit it anyway' : n === m ? 'Edit ' + (m === 2 ? 'both' : 'all ' + m) + ' anyway' : 'Edit all ' + m + ' guides',
+      onConfirm: function () { closeConfirm(); editAll(); }
+    };
+  }
+  function askEditAll() {
+    syncFieldsFromDom();
+    if (dbStatus === 'loading') { showFlash('Still loading your saved guides — give it a second and try again.'); return; }
+    if (editStarting) return;
+    var book = bookId;
+    function go() {
+      if (book !== bookId) return;                             // the reader has gone to another book since the click
+      var all = guidesToEdit(), missing = withoutScript(all);
+      if (missing.length) openConfirm(noScriptQuestion(all, missing)); else editAll();
+    }
+    if (writtenReady) { go(); return; }
+    // Clicked before the written scripts were read: they are read first, so no guide is edited without one it has.
+    editStarting = true;
+    function ready() { editStarting = false; go(); }
+    Promise.resolve().then(loadWrittenIndex).then(ready, ready);
+  }
+
+  // The run itself. Every guide that needs an edit — never edited, changed since, or left unfinished — joins the queue.
   function editAll(force) {
     syncFieldsFromDom();
     if (dbStatus === 'loading') { showFlash('Still loading your saved guides — give it a second and try again.'); return; }
@@ -7637,7 +7680,7 @@ details.gloss-section > * + * { margin-top: 10px; }
     else if (action === 'collapse-edited') collapseEdited();
     else if (action === 'expand-all') expandAll();
     else if (action === 'copy-corrected') copyCorrected(id, btn);
-    else if (action === 'edit-all') editAll();
+    else if (action === 'edit-all') askEditAll();
     else if (action === 'stop-edit') stopEdit();
     else if (action === 'redo-section') askRedo(id);
     else if (action === 'drop-partial') dropPartial(id);

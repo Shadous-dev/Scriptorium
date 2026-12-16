@@ -1155,7 +1155,7 @@
     if (st.kind === 'ready') return { label: 'Script ready: ' + st.title, cls: 'script-ready',
       tip: 'The edit pass will compare this transcript with the written script “' + st.title + '”' + how + '.' };
     if (st.kind === 'off') return { label: 'No script, by choice', cls: 'script-none', tip: 'Someone chose to use no written script for this guide, so the edit pass has nothing to compare the transcript with.' };
-    return { label: 'No script', cls: 'script-none', tip: 'No written script is matched to this guide, so the edit pass has nothing to compare the transcript with. Add one under Written Scripts, or choose one on this card.' };
+    return { label: 'No script', cls: 'script-none', tip: 'No written script is matched to this guide. It is still edited in full; the edit pass only has nothing the teacher wrote to compare the transcript with. Add one under Written Scripts, or choose one on this card.' };
   }
   function scriptBadge(s) {
     if (!writtenReady || !hasTranscript(s)) return '';

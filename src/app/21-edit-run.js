@@ -150,7 +150,50 @@
     catch (err) { console.warn('Scriptorium: the book could not be saved after the edit run', err); }
   }
 
-  // The main button. Every guide that needs an edit — never edited, changed since, or left unfinished — joins the queue.
+  /* The main button asks first when guides it is about to edit have no written script (4.9). They are still
+     edited, in full: a missing written script is never a reason to leave a guide out of a run, and it is never
+     passed over quietly either. Saying no starts nothing, so the written scripts can be added first. A guide a
+     person set to "none" is not asked about: that was a choice. */
+  var EDIT_ASK_NAMES = 12;              // guides named in the question; past that, the rest are counted
+  function guidesToEdit() { return state.sections.filter(needsEdit).filter(function (s) { return s.status !== 'editing' && !editWaiting(s.id); }); }
+  function withoutScript(list) {
+    if (!writtenReady) return [];        // the library could not be read: nothing is claimed either way
+    return list.filter(function (s) { return s.writtenId !== 'none' && !matchWritten(s); });
+  }
+  function noScriptQuestion(all, missing) {
+    var n = missing.length, m = all.length;
+    var names = missing.slice(0, EDIT_ASK_NAMES).map(function (s) { return s.name || 'Untitled guide'; }).join('; ') +
+      (n > EDIT_ASK_NAMES ? '; and ' + (n - EDIT_ASK_NAMES) + ' more' : '');
+    var lead = m === 1 ? 'The guide about to be edited has no written script: '
+      : n === m ? (n === 2 ? 'Neither' : 'None') + ' of the ' + m + ' guides about to be edited has a written script: '
+      : n + ' of the ' + m + ' guides about to be edited ' + (n === 1 ? 'has' : 'have') + ' no written script: ';
+    return {
+      title: n === 1 ? 'Edit 1 guide with no written script?' : 'Edit ' + n + ' guides with no written script?',
+      body: lead + names + '. ' + (n === 1 ? 'It' : 'They') + ' will still be edited in full — grammar, punctuation, names, numbers and scripture. ' +
+        'Only the comparison with what the teacher wrote is left out. To add ' + (n === 1 ? 'its written script' : 'their written scripts') + ' first, choose Not yet and open Written Scripts on the front page.',
+      warn: '', cancelLabel: 'Not yet', confirmClass: 'btn-edit',
+      confirmLabel: m === 1 ? 'Edit it anyway' : n === m ? 'Edit ' + (m === 2 ? 'both' : 'all ' + m) + ' anyway' : 'Edit all ' + m + ' guides',
+      onConfirm: function () { closeConfirm(); editAll(); }
+    };
+  }
+  function askEditAll() {
+    syncFieldsFromDom();
+    if (dbStatus === 'loading') { showFlash('Still loading your saved guides — give it a second and try again.'); return; }
+    if (editStarting) return;
+    var book = bookId;
+    function go() {
+      if (book !== bookId) return;                             // the reader has gone to another book since the click
+      var all = guidesToEdit(), missing = withoutScript(all);
+      if (missing.length) openConfirm(noScriptQuestion(all, missing)); else editAll();
+    }
+    if (writtenReady) { go(); return; }
+    // Clicked before the written scripts were read: they are read first, so no guide is edited without one it has.
+    editStarting = true;
+    function ready() { editStarting = false; go(); }
+    Promise.resolve().then(loadWrittenIndex).then(ready, ready);
+  }
+
+  // The run itself. Every guide that needs an edit — never edited, changed since, or left unfinished — joins the queue.
   function editAll(force) {
     syncFieldsFromDom();
     if (dbStatus === 'loading') { showFlash('Still loading your saved guides — give it a second and try again.'); return; }

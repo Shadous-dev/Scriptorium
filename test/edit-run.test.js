@@ -794,6 +794,107 @@ test('the platform\'s message goes to the console for whoever looks after the pa
   logged.forEach((line) => assert.ok(!/windmills|miller|meek|Welcome back/.test(line), 'logged: ' + line));
 });
 
+/* ---- 4.9: a guide with no written script is still edited, and the main button asks first ---- */
+
+// A store that already holds written scripts for the chapters named, so some guides match one and some do not.
+function storeWithScripts(chapters) {
+  const S = makeStore();
+  chapters.forEach((n) => {
+    S.store.set('written/w' + n, { title: 'Matthew ' + n + ' — Jones', chars: 100, at: now, source: 'paste', sourceName: '', sourceId: '', sketch: [], terms: [] });
+    S.store.set('writtenText/w' + n, { text: 'What the teacher wrote for chapter ' + n + '.' });
+  });
+  return S;
+}
+const question = (P) => P.ev('confirmState');
+
+test('4.9: the main button names the guides with no written script and asks before anything starts', async () => {
+  const sample = makeSample((call) => call.answer('END'));
+  const P = await bookWith(drafts(4), sample, storeWithScripts([1, 3]));
+  P.ev('askEditAll')(); await settle();
+  const q = question(P);
+  assert.ok(q, 'the page asks');
+  assert.strictEqual(q.title, 'Edit 2 guides with no written script?');
+  assert.ok(/^2 of the 4 guides about to be edited have no written script: Matthew – Chapter 2; Matthew – Chapter 4\. /.test(q.body), q.body);
+  assert.ok(/They will still be edited in full/.test(q.body) && /choose Not yet and open Written Scripts/.test(q.body));
+  assert.strictEqual(q.confirmLabel, 'Edit all 4 guides');
+  assert.strictEqual(q.cancelLabel, 'Not yet');
+  assert.ok(/class="btn btn-edit" data-action="confirm-ok"/.test(P.root.innerHTML), 'going ahead is not drawn as a deletion');
+  assert.strictEqual(sample.calls.length, 0, 'nothing is sent while the question is open');
+  assert.deepStrictEqual(statuses(P), ['draft', 'draft', 'draft', 'draft']);
+});
+
+test('4.9: saying no starts nothing, and going ahead edits every guide, with or without a written script', async () => {
+  const sample = makeSample((call) => call.answer('END'));
+  const P = await bookWith(drafts(4), sample, storeWithScripts([1, 3]));
+  P.ev('askEditAll')(); await settle();
+  P.ev('closeConfirm')(); await settle();                                  // Not yet
+  assert.strictEqual(sample.calls.length, 0);
+  assert.deepStrictEqual(statuses(P), ['draft', 'draft', 'draft', 'draft'], 'every guide is as it was');
+  P.ev('askEditAll')(); await settle();                                    // asked again the next time: it is never passed over
+  question(P).onConfirm(); await settle();
+  assert.strictEqual(question(P), null);
+  assert.strictEqual(sample.calls.length, 4, 'one call for each guide: none is left out');
+  assert.deepStrictEqual(statuses(P), ['edited', 'edited', 'edited', 'edited']);
+  const withScript = sample.calls.filter((c) => /WRITTEN SCRIPT \(reference only/.test(c.prompt)), without = sample.calls.filter((c) => !/WRITTEN SCRIPT/.test(c.prompt));
+  assert.strictEqual(withScript.length, 2);
+  assert.strictEqual(without.length, 2, 'a guide with no written script is told nothing about one');
+  without.forEach((c) => {
+    assert.ok(/Never "First John"/.test(c.prompt) && /^TRANSCRIPT:$/m.test(c.prompt), 'and is sent the same rules for the edit');
+    assert.strictEqual(transcriptIn(c.prompt).length > 0, true);
+  });
+  assert.deepStrictEqual(['g1', 'g2', 'g3', 'g4'].map((id) => !!guide(P, id).writtenUsed), [true, false, true, false], 'each guide says whether a written script was used');
+});
+
+test('4.9: no question when nothing is missing, when "none" was chosen, or for a guide already edited', async () => {
+  const all = makeSample((call) => call.answer('END'));
+  const P = await bookWith(drafts(2), all, storeWithScripts([1, 2]));
+  P.ev('askEditAll')(); await settle();
+  assert.strictEqual(question(P), null, 'every guide has one: the run starts');
+  assert.strictEqual(all.calls.length, 2);
+
+  const chosen = makeSample((call) => call.answer('END'));
+  const Q = await bookWith({ g1: draft('Matthew – Chapter 1'), g2: draft('Matthew – Chapter 2', { writtenId: 'none' }), g3: edited('Matthew – Chapter 3') }, chosen, storeWithScripts([1]));
+  Q.ev('askEditAll')(); await settle();
+  assert.strictEqual(question(Q), null, 'a guide set to none was a choice, and an edited guide is not in the run');
+  assert.strictEqual(chosen.calls.length, 2);
+  assert.deepStrictEqual(statuses(Q), ['edited', 'edited', 'edited']);
+});
+
+test('4.9: the question fits one guide, a whole book with none, and a long list', async () => {
+  const sample = makeSample((call) => call.answer('END'));
+  const one = await bookWith(drafts(1), sample, storeWithScripts([9]));
+  one.ev('askEditAll')(); await settle();
+  assert.strictEqual(question(one).title, 'Edit 1 guide with no written script?');
+  assert.ok(/^The guide about to be edited has no written script: Matthew – Chapter 1\. It will still be edited in full/.test(question(one).body), question(one).body);
+  assert.strictEqual(question(one).confirmLabel, 'Edit it anyway');
+
+  const none = await bookWith(drafts(3), sample);                           // no written scripts in the library at all
+  none.ev('askEditAll')(); await settle();
+  assert.ok(/^None of the 3 guides about to be edited has a written script: /.test(question(none).body), question(none).body);
+  assert.strictEqual(question(none).confirmLabel, 'Edit all 3 anyway');
+
+  const many = await bookWith(drafts(20), sample, storeWithScripts([1]));
+  many.ev('askEditAll')(); await settle();
+  assert.strictEqual(question(many).title, 'Edit 19 guides with no written script?');
+  assert.ok(/Matthew – Chapter 13; and 7 more\. /.test(question(many).body) && !/Chapter 14/.test(question(many).body), question(many).body);
+});
+
+test('4.9: clicked before the written scripts were read, the page reads them first; if they cannot be read it claims nothing', async () => {
+  const sample = makeSample((call) => call.answer('END'));
+  const P = await bookWith(drafts(2), sample, storeWithScripts([1]));
+  P.ev('writtenReady = false; writtenIndex = []');
+  P.ev('askEditAll')(); P.ev('askEditAll')(); await settle();                // and a second click is the same request
+  assert.ok(question(P), 'the library was read, and the question asked');
+  assert.ok(/^1 of the 2 guides about to be edited has no written script: Matthew – Chapter 2\. /.test(question(P).body), question(P).body);
+  assert.strictEqual(sample.calls.length, 0);
+
+  const Q = await bookWith(drafts(2), sample, storeWithScripts([1]));
+  Q.ev('writtenReady = false; writtenIndex = []; loadWrittenIndex = function () { return Promise.reject(new Error("the store is away")); }');
+  Q.ev('askEditAll')(); await settle();
+  assert.strictEqual(question(Q), null);
+  assert.deepStrictEqual(statuses(Q), ['edited', 'edited'], 'the guides are still edited');
+});
+
 (async () => {
   let passed = 0, failed = 0;
   for (const [name, fn] of tests) {

@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.14.0 — a guide with no written script is still edited, and the page asks first (2026-12-16)
+
+`SOURCE-OF-TRUTH.md` was amended first, in its own commit (4.9). None of this calls Claude, and the instructions sent with a guide do not change. The artifact's connector list does not change.
+
+Not published yet. To go back: publish `dist/index.html` from the tag `v1.13.0`.
+
+What happened
+- A book had written scripts for some chapters and not for others. The page said which chapters had none, and the chapters with none were then left out of the edit, as if they could not be edited without one.
+- Nothing in the page leaves a guide out for that reason: **Edit All Guides** has always taken every guide that needs an edit, and a guide with no written script is sent the same instructions as any other. But nothing said so, the rule was not written down, and the badge on such a guide read "the edit pass has nothing to compare the transcript with", which is easy to take as "this cannot be edited".
+
+What changed
+- **The rule is written down (4.9).** A missing written script is never a reason to leave a guide out of a run, and it is never passed over quietly.
+- **Edit All Guides asks first.** When guides it is about to edit have no written script, the page names them (the first twelve, then a count) and asks whether to go ahead. **Edit all** edits every guide in the run, with or without a written script. **Not yet** starts nothing, so the written scripts can be added first. The question comes back each time there are guides with none.
+- A guide a person set to "Use none for this guide" is not asked about: that was a choice. A guide already edited is not in the run, so it is not asked about either.
+- Clicked before the written scripts have been read, the page reads them first, so a guide is not edited without a script it has.
+- The "No script" badge and the How it works panel now say the guide is still edited in full.
+- "Redo this one" and "Try again" on a card do not ask: the card already says the guide has no written script.
+
+What it does not do
+- If the written scripts cannot be read at all, the page claims nothing and the run starts, as before.
+- A guide edited without a written script is not edited again by itself once one is added. Its card says "Script not used yet", and Redo uses it.
+
+Tests
+- `test/edit-run.test.js` (35, was 30): the question names the guides and nothing starts while it is open; saying no leaves every guide as it was; going ahead makes one call per guide, and the guides with none are sent the same rules; no question when nothing is missing, when "none" was chosen, or for an edited guide; the wording for one guide, a whole book and a long list; a click before the written scripts are read.
+
 ## 1.13.0 — every verse found is set in bold, and one that is not says why (2026-12-15)
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (6). None of this calls Claude, and the instructions sent with a guide do not change. The artifact's connector list does not change.

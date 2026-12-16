@@ -78,7 +78,7 @@
     else if (action === 'collapse-edited') collapseEdited();
     else if (action === 'expand-all') expandAll();
     else if (action === 'copy-corrected') copyCorrected(id, btn);
-    else if (action === 'edit-all') editAll();
+    else if (action === 'edit-all') askEditAll();
     else if (action === 'stop-edit') stopEdit();
     else if (action === 'redo-section') askRedo(id);
     else if (action === 'drop-partial') dropPartial(id);

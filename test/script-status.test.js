@@ -47,7 +47,7 @@ test('each state a guide can be in, and what its badge says', async () => {
   assert.ok(/script-pending/.test(badge(P, 1)) && />Script not used yet</.test(badge(P, 1)) && /“Luke 2 — Jones” is matched to this guide \(matched by title\), but the edit pass ran without it\. Click Redo/.test(badge(P, 1)));
   assert.ok(/script-pending/.test(badge(P, 2)) && /\(chosen by hand\), but the edit pass used “Luke 3 — Jones” instead/.test(badge(P, 2)));
   assert.ok(/script-ready/.test(badge(P, 3)) && />Script ready: Luke 4 — Jones</.test(badge(P, 3)) && /will compare/.test(badge(P, 3)));
-  assert.ok(/script-none/.test(badge(P, 4)) && />No script</.test(badge(P, 4)) && /nothing to compare the transcript with/.test(badge(P, 4)));
+  assert.ok(/script-none/.test(badge(P, 4)) && />No script</.test(badge(P, 4)) && /It is still edited in full/.test(badge(P, 4)));
   assert.ok(/script-none/.test(badge(P, 5)) && />No script, by choice</.test(badge(P, 5)));
   assert.ok(/script-used/.test(badge(P, 6)) && />Script used: Luke 7 — deleted since</.test(badge(P, 6)) && /no longer matched/.test(badge(P, 6)));
   assert.strictEqual(badge(P, 7), '', 'an empty card has nothing to compare');
