@@ -51,7 +51,8 @@
         var found = server && (server.tools || []).filter(function (t) { return pattern.test(t.name); })[0];
         return found ? found.name : null;
       }
-      return { create: tool('Google Drive', /create.*file/i), update: tool('Google Docs', /update.*doc/i) };
+      // fileArgs: the viewer can carry a file beside a call instead of inside it, so the file's size does not count (20-drive-folder.js).
+      return { create: tool('Google Drive', /create.*file/i), update: tool('Google Docs', /update.*doc/i), fileArgs: !!list && list.fileArgs === true };
     });
   }
   function payloadOf(res) {

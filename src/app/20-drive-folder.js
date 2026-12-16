@@ -31,18 +31,49 @@
     return btoa(s);
   }
   // The files to send, apart from the Google Doc: [{ name, text or bytes, mime, kind }], and what the PDF could not draw.
+  // A whole book's PDF or web page also carries its guides and a way to make one part of it, in case it is too large to send whole.
   function driveJobs(kinds, finals, when) {
     var jobs = [], notes = { plain: 0, lost: 0 };
+    function whole(kind, job) {
+      if (exportSplitOf(exportSplit) === 'book' && finals.length > 1) { job.guides = finals; job.remake = function (list, n, of) { return exportBookPart(kind, list, when, n, of); }; }
+      return job;
+    }
     function captions(kind) { captionFiles(state.sections, false, kind).forEach(function (f) { jobs.push({ name: f.name, text: f.text, mime: 'text/plain', kind: kind }); }); }
     if (kinds.srt) captions('srt');
     if (kinds.vtt) captions('vtt');
     if (kinds.pdf && finals.length) {
       var pdf = exportParts('pdf', exportSplit, finals, when);
       notes.plain = pdf.plain; notes.lost = pdf.lost;
-      pdf.files.forEach(function (f) { jobs.push({ name: f.name, bytes: f.bytes, mime: 'application/pdf', kind: 'pdf' }); });
+      pdf.files.forEach(function (f) { jobs.push(whole('pdf', { name: f.name, bytes: f.bytes, mime: 'application/pdf', kind: 'pdf' })); });
     }
-    if (kinds.html && finals.length) exportParts('html', exportSplit, finals, when).files.forEach(function (f) { jobs.push({ name: f.name, text: f.text, mime: 'text/html', kind: 'html' }); });
+    if (kinds.html && finals.length) exportParts('html', exportSplit, finals, when).files.forEach(function (f) { jobs.push(whole('html', { name: f.name, text: f.text, mime: 'text/html', kind: 'html' })); });
     return { jobs: jobs, notes: notes };
+  }
+  /* ---- A file too large for one call (SOURCE-OF-TRUTH scope, 4.11) ----
+     One call to a connector carries 1 MiB of input: that is the runtime's own limit, and a whole book's PDF passes
+     it at about fifty guides. Such a file goes whole by the viewer's route for large files, where the bytes travel
+     beside the call. Where the viewer has no such route, or refuses, it goes as numbered parts that each fit. */
+  var DRIVE_CALL_MAX = 1000000;      // under the 1,048,576 allowed, leaving room for what is wrapped around the call
+  function driveFits(args) { return jsonBytes(args) <= DRIVE_CALL_MAX; }
+  function driveFileData(job) { return job.bytes || (typeof TextEncoder === 'function' ? new TextEncoder().encode(job.text) : null); }
+  function driveFileArgs(job, folderId, data) {
+    return { title: job.name, contentMimeType: job.mime, disableConversionToGoogleType: true, parentId: folderId, base64Content: { $file: { data: data, name: job.name, type: job.mime } } };
+  }
+  // The viewer's answers that say the file never reached Drive, so sending it as parts cannot leave two copies.
+  var DRIVE_FILE_REFUSED = /^(bad_request|capability_disabled|capability_removed|transform_error|tool_error)$/;
+  // The book's guides shared out, in order, into the fewest parts that each fit one call. null when that cannot be done.
+  function driveParts(job, folderId) {
+    var list = job.guides, n, k, parts;
+    if (!list || !job.remake) return null;
+    for (n = Math.max(2, Math.ceil(jsonBytes(driveArgs(job, folderId)) / DRIVE_CALL_MAX)); n <= list.length; n++) {
+      parts = [];
+      for (k = 0; k < n; k++) {
+        var made = job.remake(list.slice(Math.round(k * list.length / n), Math.round((k + 1) * list.length / n)), k + 1, n);
+        parts.push({ name: made.name, bytes: made.bytes, text: made.text, mime: job.mime, kind: job.kind });
+      }
+      if (parts.every(function (p) { return driveFits(driveArgs(p, folderId)); })) return parts;
+    }
+    return null;
   }
   // What Drive is asked to make for one file. It is told to keep the file as it is: left to itself Drive turns
   // text and web pages into Google Docs.
@@ -95,7 +126,7 @@
     var jobs = built.jobs, wantDoc = kinds.doc && finals.length > 0;
     if (!wantDoc && !jobs.length) return fail('Nothing is ready to send yet. The Google Doc, the PDF and the web page need a guide approved as a Final Transcript. Caption files need a guide’s timed captions and the edit pass run.');
     var withText = state.sections.filter(function (s) { return String(s.raw || '').trim() || s.corrected; }).length;
-    var report = { sent: 0, failed: [], doc: '', docNote: '', folderUrl: target ? safeLink(link) : '', made: false, stopped: false, counts: {}, notes: built.notes,
+    var report = { sent: 0, failed: [], inParts: [], tooBig: [], doc: '', docNote: '', folderUrl: target ? safeLink(link) : '', made: false, stopped: false, counts: {}, notes: built.notes,
                    notFinal: (kinds.doc || kinds.pdf || kinds.html) ? Math.max(0, withText - finals.length) : 0,
                    noCaptions: (kinds.srt || kinds.vtt) ? Math.max(0, withText - captionsReadyCount()) : 0 };
     var send = driveSend = { book: book, step: 'sending', progress: 'Getting ready…', stop: false, error: '', report: report };
@@ -130,12 +161,22 @@
             var i = 0, missesInARow = 0;
             function next() {
               if (i >= jobs.length || send.stop || driveSend !== send) { report.stopped = i < jobs.length; return Promise.resolve(); }
-              var job = jobs[i]; i += 1;
+              var job = jobs[i], args = driveArgs(job, folderId), byFile = false;
+              if (!driveFits(args)) {
+                // Too large for one call: whole by the viewer's route for large files, or as parts in its place.
+                var data = tools.fileArgs && !job.fileRefused ? driveFileData(job) : null, parts = data ? null : driveParts(job, folderId);
+                if (data) { args = driveFileArgs(job, folderId, data); byFile = true; }
+                else if (parts) { jobs.splice.apply(jobs, [i, 1].concat(parts)); report.inParts.push({ name: job.name, parts: parts.length }); return next(); }
+                else { i += 1; report.tooBig.push(job.name); return next(); }
+              }
+              i += 1;
               driveProgress(send, 'Sending ' + i + ' of ' + jobs.length + ' — ' + job.name + '…');
-              return driveCreate(mcp, tools.create, driveArgs(job, folderId), 0).then(function () {
+              return driveCreate(mcp, tools.create, args, 0).then(function () {
                 report.sent += 1; report.counts[job.kind] = (report.counts[job.kind] || 0) + 1; missesInARow = 0;
               }, function (err) {
                 console.warn('Scriptorium: could not send ' + job.name, err);
+                // The route for large files said no before anything was written: the same file is taken again, as parts.
+                if (byFile && DRIVE_FILE_REFUSED.test(String((err && err.code) || ''))) { job.fileRefused = true; i -= 1; return; }
                 if (driveHalts(err)) throw err;
                 report.failed.push(job.name); missesInARow += 1;
                 // Three refusals in a row with nothing accepted: it is the folder, not the files. Stop rather than fail eighty times.
@@ -159,6 +200,8 @@
     if (total) out.push('Sent to ' + (r.made ? 'a new Google Drive folder' : 'your Google Drive folder') + ': ' + bits.join(', ') + '.');
     else out.push('Nothing was sent.');
     if (r.docNote) out.push(r.docNote);
+    (r.inParts || []).forEach(function (p) { out.push(p.name + ' was too large to send as one file, so it went as ' + p.parts + ' parts, split between guides.'); });
+    (r.tooBig || []).forEach(function (name) { out.push(name + ' is too large to send to Google Drive. Download it from this page and add it to the folder yourself.'); });
     if (r.failed.length) out.push(r.failed.length + ' could not be sent: ' + r.failed.slice(0, 12).join(', ') + (r.failed.length > 12 ? ' and ' + (r.failed.length - 12) + ' more' : '') + '. Send again to add them; files already there are not replaced, so untick what arrived.');
     if (r.stopped) out.push('Stopped before the end. What was sent is in the folder.');
     if (r.notFinal) out.push(r.notFinal + ' guide' + plural(r.notFinal) + ' not yet approved ' + (r.notFinal === 1 ? 'is' : 'are') + ' not in the Google Doc, PDF or web page.');
@@ -174,7 +217,7 @@
     var result = '';
     if (s && !sending) {
       var lines = s.report ? driveReportText(s.report) : [];
-      if (s.report && (s.report.sent || s.report.doc || s.report.failed.length || s.report.stopped)) {
+      if (s.report && (s.report.sent || s.report.doc || s.report.failed.length || s.report.tooBig.length || s.report.stopped)) {
         result += '<div class="notice bulk-report">' + lines.map(function (line) { return '<p>' + esc(line) + '</p>'; }).join('') +
           (s.report.folderUrl ? '<p><a href="' + escAttr(s.report.folderUrl) + '" target="_blank" rel="noopener">Open the folder</a></p>' : '') + '</div>';
       }

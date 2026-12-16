@@ -7,7 +7,9 @@
  *   node test/drive-folder.test.js
  *
  * No dependencies and no call to Google: the connectors are stand-ins that
- * answer the way the real ones were seen to on 2026-11-24.
+ * answer the way the real ones were seen to on 2026-11-24. Like the real
+ * viewer, the stand-in refuses a call whose input is over 1 MiB, and takes a
+ * file beside the call (a $file leaf) only when it says it can.
  */
 const assert = require('assert');
 const { makeStore, makePage, settle } = require('./whole-page');
@@ -28,11 +30,17 @@ function google(opts) {
   const calls = []; let made = 0;
   const servers = [{ server: 'Google Drive', tools: [{ name: 'create_file' }, { name: 'read_file_content' }, { name: 'search_files' }] }];
   if (!opts.noDocs) servers.push({ server: 'Google Docs', tools: [{ name: 'read_doc' }, { name: 'update_doc' }] });
-  return { calls, listTools: () => Promise.resolve({ servers: opts.noDrive ? [] : servers }),
+  return { calls, listTools: () => Promise.resolve(Object.assign({ servers: opts.noDrive ? [] : servers }, opts.fileArgs ? { fileArgs: true } : {})),
     callTool: (server, tool, input) => {
-      calls.push({ server, tool, input: JSON.parse(JSON.stringify(input)) });
-      const err = opts.fail && opts.fail({ server, tool, input }, calls.length);
+      // A file beside the call is kept as what it was: its name, its type and its bytes.
+      const leaf = input && input.base64Content && input.base64Content.$file;
+      const file = leaf ? { name: leaf.name, type: leaf.type, bytes: Buffer.from(leaf.data) } : null;
+      const kept = JSON.parse(JSON.stringify(leaf ? Object.assign({}, input, { base64Content: '$file' }) : input));
+      calls.push({ server, tool, input: kept, file, size: Buffer.byteLength(JSON.stringify(kept)) });
+      const err = opts.fail && opts.fail({ server, tool, input, file }, calls.length);
       if (err) return Promise.reject(err);
+      if (file && !opts.fileArgs) return Promise.reject({ code: 'capability_disabled' });
+      if (Buffer.byteLength(JSON.stringify(kept)) > 1048576) return Promise.reject({ code: 'bad_request', message: 'input too large' });
       if (tool === 'create_file') { made += 1; const folder = input.contentMimeType === 'application/vnd.google-apps.folder'; return Promise.resolve({ payload: { id: 'made' + made, title: input.title, viewUrl: 'https://drive.google.com/' + (folder ? 'drive/folders/' : 'file/d/') + 'made' + made + 'xxxxxxxxxxxxxxxxxxxx' } }); }
       if (tool === 'update_doc') {
         const answers = (input.requests || []).map((r, i) => (r.addDocumentTab ? { addDocumentTab: { tabProperties: { index: i + 1, tabId: 't.new' + (i + 1), title: r.addDocumentTab.tabProperties.title } } } : {}));
@@ -191,6 +199,92 @@ test('the Google Doc failing does not stop the files; stopping part-way keeps wh
   await Q.ev('sendToDrive')(); await settle();
   assert.deepStrictEqual([Q.ev('driveSend').report.sent, Q.ev('driveSend').report.stopped], [1, true]);
   assert.ok(/Stopped before the end/.test(Q.ev('driveReportText')(Q.ev('driveSend').report).join(' ')));
+});
+
+// A book too large to send in one call (scope, 4.11). The words are made up; each guide is about as long as a real one.
+const WORDS = 'the people walked along the river and spoke together about what they had seen that morning in the city'.split(' ');
+function longText(words, seed) {
+  const paras = []; let left = words, k = 0;
+  while (left > 0) { const n = Math.min(left, 70 + (k * 13) % 50), out = []; for (let i = 0; i < n; i++) out.push(WORDS[(i * 7 + seed + k) % WORDS.length]); paras.push(out.join(' ') + '.'); left -= n; k += 1; }
+  return paras.join('\n\n');
+}
+function bigBook(guides, words) {
+  const docs = {};
+  for (let i = 1; i <= guides; i++) { const t = longText(words, i); docs['g' + i] = guide('Big – Chapter ' + i, { raw: t, corrected: t, editedFromRaw: t }); }
+  return docs;
+}
+const latin = (b64) => Buffer.from(b64, 'base64').toString('latin1');
+const chaptersIn = (text) => (text.match(/Big . Chapter \d+(?=\)|<)/g) || []).map((m) => Number(m.replace(/\D+/g, '')));
+
+test('a whole book\'s PDF too large for one call goes whole, beside the call, where the viewer can carry a file', async () => {
+  const G = google({ fileArgs: true }), P = await bookWith(bigBook(60, 1500), G, []);
+  kinds(P, ['pdf']); P.ev('setDriveLink')(FOLDER);
+  await P.ev('sendToDrive')(); await settle();
+  const made = creates(G);
+  assert.strictEqual(made.length, 1, 'one file, sent once');
+  assert.deepStrictEqual([made[0].input.title, made[0].input.contentMimeType, made[0].input.disableConversionToGoogleType, made[0].input.parentId], ['Luke transcripts.pdf', 'application/pdf', true, FOLDER_ID]);
+  assert.deepStrictEqual([made[0].file.name, made[0].file.type], ['Luke transcripts.pdf', 'application/pdf']);
+  const pdf = made[0].file.bytes.toString('latin1');
+  assert.ok(made[0].file.bytes.length > 700000 && pdf.startsWith('%PDF-1.4\n') && pdf.endsWith('%%EOF\n'), 'the PDF arrives whole');
+  assert.ok(made[0].size < 2000, 'the file does not count toward the size of the call');
+  const r = P.ev('driveSend').report, said = P.ev('driveReportText')(r).join(' ');
+  assert.deepStrictEqual([r.sent, r.counts.pdf, r.failed.length, r.inParts.length], [1, 1, 0, 0]);
+  assert.ok(/Sent to your Google Drive folder: 1 PDF\./.test(said) && !/parts/.test(said));
+});
+
+test('with no way to carry a file, it goes as numbered parts that each fit, split between guides, and the page says so', async () => {
+  const G = google(), P = await bookWith(bigBook(60, 3200), G, []);
+  kinds(P, ['pdf', 'html']); P.ev('setDriveLink')(FOLDER);
+  await P.ev('sendToDrive')(); await settle();
+  const made = creates(G), pdfs = made.filter((c) => /\.pdf$/.test(c.input.title)), pages = made.filter((c) => /\.html$/.test(c.input.title));
+  made.forEach((c) => { assert.ok(c.size <= 1048576, c.input.title + ' fits one call'); assert.strictEqual(c.input.parentId, FOLDER_ID); assert.ok(!c.file); });
+  assert.ok(pdfs.length >= 2 && pages.length >= 2, 'both were too large for one call');
+  assert.deepStrictEqual(pdfs.map((c) => c.input.title), pdfs.map((c, n) => 'Luke transcripts (part ' + (n + 1) + ' of ' + pdfs.length + ').pdf'));
+  assert.deepStrictEqual(pages.map((c) => c.input.title), pages.map((c, n) => 'Luke transcripts (part ' + (n + 1) + ' of ' + pages.length + ').html'));
+  pdfs.forEach((c) => { const t = latin(c.input.base64Content); assert.ok(t.startsWith('%PDF-1.4\n') && t.endsWith('%%EOF\n'), c.input.title + ' is a whole PDF'); });
+  // Every guide is in exactly one part, in the book's order. A guide's heading is the one line drawn at the heading's size.
+  const all = Array.from({ length: 60 }, (x, i) => i + 1);
+  assert.deepStrictEqual([].concat(...pdfs.map((c) => (latin(c.input.base64Content).match(/\/F2 18 Tf [\d. ]+ Td \(Big . Chapter \d+\)/g) || []).map((m) => Number(m.match(/(\d+)\)$/)[1])))), all);
+  assert.deepStrictEqual([].concat(...pages.map((c) => (c.input.textContent.match(/<h2[^>]*>Big . Chapter \d+</g) || []).map((m) => Number(m.match(/(\d+)<$/)[1])))), all);
+  const r = P.ev('driveSend').report, said = P.ev('driveReportText')(r).join(' ');
+  assert.deepStrictEqual([r.sent, r.failed.length, r.counts.pdf, r.counts.html], [made.length, 0, pdfs.length, pages.length]);
+  assert.ok(said.includes('Luke transcripts.pdf was too large to send as one file, so it went as ' + pdfs.length + ' parts, split between guides.'));
+  assert.ok(said.includes('Luke transcripts.html was too large to send as one file, so it went as ' + pages.length + ' parts'));
+  assert.ok(P.root.innerHTML.includes('too large to send as one file'), 'and it is on the page');
+});
+
+test('the viewer refusing the file outright falls back to parts; an answer that leaves it unknown does not, so nothing is sent twice', async () => {
+  // Refused before anything was written: the same book goes as parts.
+  const G = google({ fileArgs: true, fail: (c) => (c.file ? { code: 'bad_request' } : null) }), P = await bookWith(bigBook(60, 1500), G, []);
+  kinds(P, ['pdf']); P.ev('setDriveLink')(FOLDER);
+  await P.ev('sendToDrive')(); await settle();
+  const made = creates(G);
+  assert.strictEqual(made.filter((c) => c.file).length, 1, 'the file route is tried once');
+  assert.deepStrictEqual(made.filter((c) => !c.file).map((c) => c.input.title), ['Luke transcripts (part 1 of 2).pdf', 'Luke transcripts (part 2 of 2).pdf']);
+  assert.deepStrictEqual([P.ev('driveSend').report.sent, P.ev('driveSend').report.failed.length, P.ev('driveSend').error], [2, 0, '']);
+  // No answer in time: the file may be in Drive already, so no parts follow it.
+  const H = google({ fileArgs: true, fail: (c) => (c.file ? { code: 'server_unavailable' } : null) }), Q = await bookWith(bigBook(60, 1500), H, []);
+  kinds(Q, ['pdf']); Q.ev('setDriveLink')(FOLDER);
+  await Q.ev('sendToDrive')(); await settle();
+  assert.ok(creates(H).every((c) => c.file), 'only the one file was ever sent');
+  assert.deepStrictEqual([Q.ev('driveSend').report.sent, Q.ev('driveSend').report.failed], [0, ['Luke transcripts.pdf']]);
+});
+
+test('a file that fits is sent as it always was, and one guide too large to split is named, not dropped', async () => {
+  const G = google({ fileArgs: true }), P = await bookWith(bigBook(10, 1500), G, []);
+  kinds(P, ['pdf']); P.ev('setDriveLink')(FOLDER);
+  await P.ev('sendToDrive')(); await settle();
+  assert.strictEqual(creates(G).length, 1);
+  assert.ok(!creates(G)[0].file && typeof creates(G)[0].input.base64Content === 'string' && latin(creates(G)[0].input.base64Content).startsWith('%PDF-1.4\n'), 'inside the call, as before');
+  // One guide alone over the limit, and no way to carry a file. (The limit is brought down for this, in place of a guide a megabyte long.)
+  const H = google(), Q = await bookWith(bigBook(1, 1500), H, []);
+  Q.ev('DRIVE_CALL_MAX = 5000');
+  kinds(Q, ['pdf']); Q.ev('setDriveLink')(FOLDER);
+  await Q.ev('sendToDrive')(); await settle();
+  assert.strictEqual(creates(H).length, 0);
+  const said = Q.ev('driveReportText')(Q.ev('driveSend').report).join(' ');
+  assert.ok(/Nothing was sent\./.test(said) && said.includes('Luke transcripts.pdf is too large to send to Google Drive. Download it from this page'));
+  assert.ok(Q.root.innerHTML.includes('is too large to send to Google Drive'));
 });
 
 test('SECURITY: file names are safe, a folder link is shown only as an https link, and what is ticked is read strictly', async () => {

@@ -224,6 +224,13 @@
     else finals.forEach(function (s, n) { out.files.push(kind === 'pdf' ? { name: names[n] + '.pdf', bytes: pdfOf('', [s]) } : { name: names[n] + '.html', text: htmlOf(s) }); });
     return out;
   }
+  // One part of a whole book's file: the guides given, named "part n of m". For a book too large to send to
+  // Google Drive in one call (20-drive-folder.js). Laid out as the whole file is; a part starts and ends between guides.
+  function exportBookPart(kind, list, when, n, of) {
+    var said = 'part ' + n + ' of ' + of, name = exportBase() + ' transcripts (' + said + ')', title = docTitle() + ' (' + said + ')';
+    if (exportKindOf(kind) === 'html') return { name: name + '.html', text: wrapDoc(docBody(list), true) };
+    return { name: name + '.pdf', bytes: pdfBuild(pdfLayout(title, list.map(function (s) { return { name: s.name || 'Untitled guide', blocks: layoutBlocks(s) }; })), title, when) };
+  }
   // The file to save for the choices made: { filename, data, pages, plain, lost }. `when` is the time written into it.
   function exportFile(kind, split, finals, when) {
     kind = exportKindOf(kind); split = exportSplitOf(split);

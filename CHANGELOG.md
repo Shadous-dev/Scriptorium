@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.14.1 — a whole book's PDF too large to send to Google Drive (2026-12-16)
+
+`SOURCE-OF-TRUTH.md` was amended first, in its own commit (scope, 4.11). None of this calls Claude. The artifact's connector list does not change.
+
+Not published yet. To go back: publish `dist/index.html` from the tag `v1.14.0`.
+
+What happened
+- **Send it all to one Google Drive folder**, with PDF ticked and one file for the whole book, answered "Nothing was sent. 1 could not be sent: genesis transcripts.pdf" for a book of 58 Final Transcripts. The Google Doc and the caption files for the same book had gone to the same folder minutes before.
+- One call from the page to a connector can carry 1 MiB of input. That is the viewer's own limit, written in its notes for page authors. A whole book's PDF is packed inside the call, which makes it a third larger, and at about fifty guides it passes the limit. The viewer refused the call, and the page could only say the file was not sent.
+- 1.7.0 said this was the one thing not tried: "the first send made there is the last check, in particular for a large PDF of a whole book."
+
+What changed
+- **A file too large for one call is still sent.** Where the viewer can carry a file beside a call (it says so itself, and then allows 16 MiB), the PDF goes whole, as one file, the same file as before.
+- **Where it cannot, or refuses, the file goes as numbered parts**: `genesis transcripts (part 1 of 2).pdf` and so on, the fewest parts that each fit, split only between guides and in the book's order. The message says so: "… was too large to send as one file, so it went as 2 parts, split between guides."
+- The web page (`.html`) for a whole book is treated the same way.
+- A file that fits is sent exactly as it was. Caption files and one-PDF-per-guide are never near the limit.
+- A single file that is too large and cannot be split is named, with what to do, instead of "could not be sent".
+
+What it does not do
+- If the viewer gives no answer in time for the whole file, the page does not then send parts: the file may already be in Drive, and that would leave two copies. It is named as not sent, as before.
+- The Google Doc is not changed. "One Doc, each guide on a new page" sends the whole book in one call too, and a very long book could pass the same limit; a tab for each guide, the usual choice, does not.
+
+Checks
+- The limit and the route for large files are taken from the viewer's own notes (runtime contract 0.2.96), not from a send on the live page. The first send of a large book from the live page is the last check: whether it arrives whole or as parts depends on the viewer.
+- From outside the page, Google Drive itself took a made-up PDF of 733,136 bytes whole (58 made-up guides, laid out by the page's own code); it was moved to the trash afterwards. So the refusal was between the page and Drive, not Drive's.
+- `test/drive-folder.test.js` (14, was 10). The stand-in for Drive now refuses a call over 1 MiB, as the viewer does. New: a large book's PDF goes whole beside the call; with no such route it goes as parts that each fit, every guide in exactly one part and in order, PDF and web page both; a refusal falls back to parts and an unknown outcome does not; a file that fits is sent as before, and one that cannot be split is named.
+
 ## 1.14.0 — a guide with no written script is still edited, and the page asks first (2026-12-16)
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (4.9). None of this calls Claude, and the instructions sent with a guide do not change. The artifact's connector list does not change.

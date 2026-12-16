@@ -248,6 +248,12 @@ handed to the edit pass with each later guide. None of it calls Claude.
   not change or delete a file already in Drive (rule 4.11), so sending a book
   twice leaves two copies of each file. Send to a fresh folder, or delete the
   old copies yourself.
+- **A very large PDF may arrive in parts.** One call to Google Drive from
+  the page can carry about a megabyte. A whole book's PDF or web page larger
+  than that is sent whole where the Claude viewer allows it, and otherwise as
+  numbered parts, split between guides. The message after sending says which.
+  To have one file regardless, download it from the page and add it to the
+  folder yourself.
 - **A folder on your computer cannot be chosen.** A web page cannot pick
   where a download lands; your browser decides. Only a Google Drive folder
   can be named.
@@ -500,6 +506,7 @@ was published from. `git show v1.0.0:dist/index.html` gets you back to it.
 | Tag | What it is |
 |---|---|
 | `v1.12.0` | Every number that is said is written in digits, apart from "one" by itself, ordinals and quoted scripture. A chapter and verse said as a bare pair is a reference. Numbered books are `1st John`, and `1 John 2:3` with a chapter. A verse read in part is set off with its reference and closes with three periods. |
+| `v1.14.1` | A whole book's PDF or web page too large for one call to Google Drive is still sent: whole where the viewer can carry a file beside the call, otherwise as numbered parts split between guides. |
 | `v1.14.0` | A guide with no written script is still edited in full. Before it starts, Edit All Guides names the guides that have none and asks whether to go ahead. |
 | `v1.13.0` | Every verse the edit pass finds is set in bold. Where its first or last words are not in the transcript exactly, it is placed by the closest match and the card says so. A verse that cannot be found says so on its own row, apart from its reference, and a person can place it by hand. No word of a transcript changes. Looking for verses is quicker, and the build refuses two functions with one name. Published 2026-12-15. |
 | `v1.11.0` | Verses read one straight after another share one reference after the last of them, `(John 13:21-22)`, instead of a reference after every verse. Each verse keeps its own paragraph. |
