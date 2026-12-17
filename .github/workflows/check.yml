@@ -48,6 +48,8 @@ jobs:
         run: node test/numbers.test.js
       - name: Every verse found is set off, by the closest match or by hand
         run: node test/verse-placing.test.js
+      - name: A pronoun for God has a capital in the speaker's own words, never in a quotation
+        run: node test/pronouns.test.js
       - name: Deleted guides and books wait three days and can be put back
         run: node test/recently-deleted.test.js
       - name: The front page's Testament folders

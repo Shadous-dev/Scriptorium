@@ -6,6 +6,10 @@
      sentence-start capitals, "I", God/Lord, Bible books and listed names
      are all fixed locally before the text is sent (see mechanics,
      fixNames and fixCapitals).
+
+     A pronoun for God is asked for, because who "he" is depends on
+     meaning (SOURCE-OF-TRUTH 6). It comes back in an ordinary E row; the
+     capital is made by the page (capitalizePronouns in 10-edit-pipeline.js).
      ------------------------------------------------------------------ */
 
   // `gloss` is what the glossary adds for this guide (glossaryFor): names from its book of the Bible, and the
@@ -25,6 +29,7 @@
       '- Statements end with periods; a full sentence in parentheses keeps its period inside. "?!" is fine for an exclaimed question.\n' +
       '- Hyphenate compound modifiers before a noun ("so-called", "well-meaning").\n' +
       '- CAPITALIZATION: names, places, and titles, consistently; ordinary nouns stay lowercase ("my dad", "the church").\n' +
+      '- PRONOUNS for God, Jesus or the Holy Spirit take a capital in the speaker’s own words (He, Him, His, Himself; You, Your when speaking to God)' + (hasWritten ? ', whatever the written script has' : '') + ': give an E row for every one written small. Never for anyone else, when unsure who is meant, or inside a quoted verse or other quotation.\n' +
       '- Keep deliberate fragments and the casual voice ("No soapbox." "Then, 1964."). Never merge or complete them.\n' +
       '- RUN-ONS: where a sentence chains past two or three clauses on "and", "so", "but", "because", break it with punctuation and capitalization only — never new words: end at a natural boundary and start the next sentence with the conjunction, use a semicolon between closely linked statements, or set off an aside with an em dash (—). Keep the words in their order.\n' +
       '- Keep the dashes already there; add one only where it does grammatical work, never just for a pause.\n' +

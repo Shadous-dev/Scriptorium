@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.16.0 — a pronoun for God takes a capital in the speaker's own words, never in a quotation (2026-12-17)
+
+`SOURCE-OF-TRUTH.md` was amended first, in its own commit (4.2, 5, 6). The artifact's connector list does not change. The instructions sent with a guide grow by one line, 281 characters, and 33 more when the guide has a written script.
+
+Not yet published.
+
+What happened
+- Some "he" and "him" for Jesus came out small and some with a capital, in the same guide. There was no rule: the tool wrote God, Lord and Holy Spirit with a capital, and left every pronoun as Descript had it.
+- The team's decision (Noah, 2026-12-17): in the written scripts the pronouns of God the Father, Jesus and the Holy Spirit always take a capital. Scripture is not touched: the NIV and the ESV print "he" and "him" small, and a quotation stays as its translation has it.
+
+What changed
+- **In the speaker's own words, a pronoun that stands for God, Jesus or the Holy Spirit is written with a capital**: He, Him, His, Himself, and You, Your, Yours, Yourself where the speaker is speaking to God, as in a closing prayer.
+- **Nothing changes inside a quotation.** That is a quoted verse, and any other words in double quotation marks, because those may be Scripture the page has not placed. A quotation mark with no partner covers the rest of its paragraph. The page sees to this itself and does not rely on the edit pass.
+- Who "he" is depends on meaning, so the edit pass says where, in an ordinary edit. The page takes the capital out of that edit and makes it itself, last, once it knows where the quotations are. Making it changes the first letter of the pronoun and nothing else.
+- **Each place is listed** on the guide's card under its own heading, "places where a pronoun for God was capitalized", before and after, apart from the grammar changes. The summary counts them, and says how many were asked for inside a quotation and left as written there.
+- The written script does not settle it either way. Written scripts saved before this decision have small letters; the capital is made all the same, and a written script is never edited.
+
+What it does not do
+- It does not take a capital off. One Descript wrote inside a verse stays.
+- It does not add a capital nobody asked for. The page cannot tell Jesus from Peter; only the edit pass can, and where it is unsure the pronoun is left. So one can be missed, and one can land on the wrong "he". The list on the card is there to catch the second; **Edit by hand** puts either right.
+- "I", "me" and "my" where God is quoted, and "who" and "whom", are not part of the rule.
+- A guide already edited is not changed. **Redo this one** runs the edit pass again, which uses Claude usage; or the capitals can be put in with **Edit by hand**.
+
+Checks
+- `test/pronouns.test.js` (14, new): capitals made in the speaker's own words and nobody else's; nothing changed inside a verse, inside other quotation marks or after a quotation mark with no partner, whichever kind of row asks; a capital already there never taken off; an edit that also fixes a comma keeps its fix; an edit held back for changing a word still gives its capital; which words count; an answer that stopped part way; the instructions with and without a written script; numbers and verses as before; the card's list; markup shown as text, and 700 places on the longest transcript in well under the limit.
+- `test/edit-rules.test.js`: the size of the fixed instructions is held at its new figure, 6,403 characters (6,122 before), and 7,182 with a written script.
+- The instructions were tried on a real model twice, on a made-up guide of about 560 words in the house style: three NIV verses, a line the crowd says, Peter, the paralyzed man, the owner of the house, and a closing prayer. A first design, with a row of its own for each pronoun, failed: the model picked the right places and copied the words out without the capital, so nothing was made. With ordinary edits, 18 capitals were made without a written script and 21 with one whose pronouns are small. No verse changed, and no pronoun for the man, the owner or Peter took a capital. Without the written script one "he" for Jesus was missed.
+- The built page was opened in a browser with a stand-in store and that answer: the edit ran, the four verses were set off unchanged, the list showed 7 places, nothing ran off a phone-width screen, and the console was clean.
+- Not seen on the live page, and not tried on a real guide from the tool.
+
 ## 1.15.0 — a whole book's written scripts in one file, cut by chapter (2026-12-16)
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (scope). None of this calls Claude, and the instructions sent with a guide do not change. The artifact's connector list does not change. This release carries 1.14.1, which was not published on its own.

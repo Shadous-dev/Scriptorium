@@ -155,7 +155,7 @@ test('an edit pass that tries to change the speaker\'s words: the rest is applie
   assert.ok(!s.edits.some((e) => e.replace === 'sour wine'), 'a held change is not listed among the changes made');
 });
 
-const WITH_SCRIPT_MAX = 6868;   // 6,204 before 1.12.0, and the 664 characters the number rules added
+const WITH_SCRIPT_MAX = 7182;   // 6,204 before 1.12.0, the 664 characters the number rules added, and the 314 the rule for pronouns for God added in 1.16.0
 test('the instructions tell the editor the same rules the page enforces', () => {
   const prompt = P.buildEditsPrompt(script('x'), 'x');
   assert.ok(/must SOUND like what was transcribed/.test(prompt));
@@ -177,11 +177,12 @@ test('the instructions tell the editor the same rules the page enforces', () => 
   assert.ok(!/"edits"|"verses"|summary|Return ONLY this JSON/.test(prompt), 'nothing asks for JSON, field names or a summary any more');
   const overhead = prompt.length - 'x'.length;
   // 1.12.0 added the rules for numbers, numbered books and a verse read in part (SOURCE-OF-TRUTH 6): 6,122 characters, up from 5,458.
-  assert.ok(overhead <= 6122, 'the fixed instructions grew to ' + overhead + ' characters — every one is paid for on every script (4.6). They were 6,122 here after the number rules were added, and must not pass that');
+  // 1.16.0 added the rule for pronouns for God (SOURCE-OF-TRUTH 6): one line of 281 characters, and no row of its own.
+  assert.ok(overhead <= 6403, 'the fixed instructions grew to ' + overhead + ' characters — every one is paid for on every script (4.6). They were 6,403 here after the rule for pronouns for God was added, and must not pass that');
   // Rule 5 is sent only with a written script, and now names the row's last field instead of a JSON one.
   const withScript = P.buildEditsPrompt(script('x'), 'x', 'What the teacher wrote.');
   assert.ok(/End the row of an edit it supports with one more field: script\./.test(withScript) && !/"source"/.test(withScript));
-  assert.ok(withScript.length - 'x'.length - 'What the teacher wrote.'.length <= WITH_SCRIPT_MAX, 'with a written script the fixed instructions were ' + WITH_SCRIPT_MAX + ' characters here after the number rules were added, and must not pass that');
+  assert.ok(withScript.length - 'x'.length - 'What the teacher wrote.'.length <= WITH_SCRIPT_MAX, 'with a written script the fixed instructions were ' + WITH_SCRIPT_MAX + ' characters here after the rule for pronouns for God was added, and must not pass that');
   // A call that carries on from an unfinished answer says so, and sends only what it is given.
   const later = P.buildEditsPrompt(script('x'), 'the rest', '', null, true);
   assert.ok(/This is the LATER PART of a longer transcript; the part before it is already done\. The rules are unchanged\.\nTRANSCRIPT:\n"""\nthe rest\n"""$/.test(later));

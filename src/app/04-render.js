@@ -35,13 +35,18 @@
     var misheardRows = edits.length ? edits.filter(function (e) { return e.kind === 'misheard'; }) : (s.misheard || []);
     var verseFixRows = edits.filter(function (e) { return e.kind === 'verse-fix'; });
     var handRows = edits.filter(function (e) { return e.kind === 'hand'; });
-    var grammarRows = edits.filter(function (e) { return e.kind !== 'misheard' && e.kind !== 'verse-fix' && e.kind !== 'hand'; });
+    var pronounRows = edits.filter(function (e) { return e.kind === PRONOUN_KIND; });
+    var grammarRows = edits.filter(function (e) { return e.kind !== 'misheard' && e.kind !== 'verse-fix' && e.kind !== 'hand' && e.kind !== PRONOUN_KIND; });
     var misheardHtml = misheardRows.length ? '<div class="detail-block"><h4>Words that may have been misheard</h4>' + changeTable(misheardRows, 'Heard as', 'Likely meant') + '</div>' : '';
     var verseFixHtml = verseFixRows.length ? '<div class="detail-block"><h4>Mishearings fixed inside a verse</h4>' + changeTable(verseFixRows, 'Transcript had', 'Corrected to') + '</div>' : '';
     var joinCount = grammarRows.filter(function (e) { return e.kind === 'paragraph'; }).length;
     var cueCount = grammarRows.filter(function (e) { return e.kind === 'cue'; }).length;
     var capCount = grammarRows.filter(function (e) { return e.kind === 'capitalization'; }).length;
     var grammarHtml = grammarRows.length ? '<details class="detail-block detail-fold"><summary>' + grammarRows.length + ' grammar, punctuation &amp; paragraph change' + plural(grammarRows.length) + (joinCount ? ' (' + joinCount + ' paragraph' + plural(joinCount) + ' joined)' : '') + (cueCount ? ' (stage cues removed)' : '') + (capCount ? ' (' + capCount + ' capitalization fix' + (capCount === 1 ? '' : 'es') + ')' : '') + '</summary>' + changeTable(grammarRows, 'Before', 'After') + '</details>' : '';
+    // SOURCE-OF-TRUTH 6, 4.4: each capital on a pronoun for God is shown by itself, so one on the wrong "he" can be seen.
+    var pronounHtml = pronounRows.length ? '<details class="detail-block detail-fold"><summary>' + pronounRows.length + ' place' + plural(pronounRows.length) + ' where a pronoun for God was capitalized</summary>' +
+      '<p class="hint">Only in the speaker’s own words, never inside a quotation. If one of these is not God, Jesus or the Holy Spirit, change it back with Edit by hand.</p>' +
+      changeTable(pronounRows, 'Before', 'After') + '</details>' : '';
     var unappliedHtml = (s.unapplied && s.unapplied.length) ? '<div class="detail-block"><h4>Suggested but couldn’t be placed — check by hand</h4>' + changeTable(s.unapplied, 'Looked for', 'Wanted to make it') + '</div>' : '';
     var placed = blocks.filter(function (b) { return b.type === 'verse'; }).length;
     var checks = refChecks(s), toCheck = flaggedRefs(s), sid = escAttr(s.id);
@@ -118,7 +123,7 @@
       unread.map(function (u) { return '<li><span class="mono flag-quote">' + esc(u.text) + '</span></li>'; }).join('') + '</ul></div>' : '';
     var timing = attemptsLine(s);
     return '<div class="section-details"><p class="section-summary">' + esc(s.summary || '') + '</p>' + (timing ? '<p class="attempt-line">' + esc(timing) + '</p>' : '') +
-      versesHtml + misquotesHtml + misheardHtml + verseFixHtml + suggestedHtml + nonsenseHtml + unappliedHtml + unreadHtml + handHtml + grammarHtml + '</div>';
+      versesHtml + misquotesHtml + misheardHtml + verseFixHtml + suggestedHtml + nonsenseHtml + unappliedHtml + unreadHtml + handHtml + pronounHtml + grammarHtml + '</div>';
   }
 
   /* ---- What the edit calls for a guide did — SOURCE-OF-TRUTH 4.13 ---- */
