@@ -12,7 +12,7 @@ Claude artifact: one web page, opened inside Claude.
 > [One source of truth](#one-source-of-truth).
 
 **Live tool:** [The Scriptorium](https://claude.ai/artifact/FraE4AkPkEJNUrsuoABCRp),
-version 1.15.0, published 2026-12-16. It opens for members of the Through the Word organization on
+version 1.16.0, published 2026-12-17. It opens for members of the Through the Word organization on
 Claude. This is the one published copy; see [Publishing](#publishing).
 
 ---
@@ -413,6 +413,7 @@ test/
   script-status.test.js    checks the badge and count that say whether a written script was used (4.9)
   script-punctuation.test.js  checks that punctuation the written script agrees with is left alone, and that no word ever changes (4.9)
   verse-placing.test.js    checks that every verse the edit pass found is set off: by the closest match, or by hand (6)
+  pronouns.test.js         checks that a pronoun for God gets its capital in the speaker's own words and never in a quotation (6, 4.2)
   numbers.test.js          checks numbers in digits, numbered books, a chapter and verse said as a pair, and verses read in part (6)
   recently-deleted.test.js checks the trash can's question, Recently deleted, Put back and the three days (4.5)
   library-shelves.test.js  checks the front page's Old Testament, New Testament and Other folders
@@ -454,6 +455,7 @@ node test/export.test.js      # check the PDF and web-page downloads
 node test/script-status.test.js  # check the written-script badge and count
 node test/numbers.test.js     # check numbers in digits, numbered books, and verses read in part
 node test/verse-placing.test.js    # check that every verse found is set off, by the closest match or by hand
+node test/pronouns.test.js         # check the capital on a pronoun for God, and that a quotation is left alone
 node test/recently-deleted.test.js  # check deleting, Recently deleted and Put back
 node test/library-shelves.test.js   # check the front page's folders
 node test/drive-folder.test.js   # check sending to one Google Drive folder
@@ -516,6 +518,7 @@ was published from. `git show v1.0.0:dist/index.html` gets you back to it.
 | Tag | What it is |
 |---|---|
 | `v1.12.0` | Every number that is said is written in digits, apart from "one" by itself, ordinals and quoted scripture. A chapter and verse said as a bare pair is a reference. Numbered books are `1st John`, and `1 John 2:3` with a chapter. A verse read in part is set off with its reference and closes with three periods. |
+| `v1.16.0` | A pronoun for God, Jesus or the Holy Spirit takes a capital in the speaker's own words, and never inside a quoted verse or other quotation marks. Each place is a row on the guide's card. |
 | `v1.15.0` | One file that holds a whole book's written scripts, from the computer or from Drive, is cut into a written script for each chapter, in a PDF or plain text as well as a Doc with heading styles. A PDF is read to its last page (up to 3,000) or refused by name. |
 | `v1.14.1` | A whole book's PDF or web page too large for one call to Google Drive is still sent: whole where the viewer can carry a file beside the call, otherwise as numbered parts split between guides. |
 | `v1.14.0` | A guide with no written script is still edited in full. Before it starts, Edit All Guides names the guides that have none and asks whether to go ahead. |

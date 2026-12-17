@@ -362,6 +362,120 @@
     return out + text.slice(pos);
   }
 
+  /* ------------------------------------------------------------------
+     Pronouns for God — SOURCE-OF-TRUTH 6, 4.2, and section 5.
+
+     In the speaker's own words a pronoun that stands for God, Jesus or
+     the Holy Spirit has a capital. Whether "he" is Jesus or Peter depends
+     on meaning, so the edit pass says where: its edit rows carry the
+     capital. The capital itself is made here. It is taken out of the
+     edit it came in (holdPronounCapitals) and made last, by itself
+     (capitalizePronouns), once the page knows where the quotations are.
+
+     Two things are the page's own, and do not rely on the edit pass:
+       - nothing changes inside a quoted verse, or inside any other double
+         quotation marks: Scripture stays as the translation prints it;
+       - making the capital changes the first letter of one of the
+         pronouns below, and nothing else.
+     The page never takes a capital off, and never adds one by itself.
+
+     A row of its own was tried for this first ("G | words with the
+     capital on"). The edit pass chose the right places and then copied
+     the words out with no capital, so nothing was made. It writes an
+     edit, find and replace, reliably.
+     ------------------------------------------------------------------ */
+  var GOD_PRONOUNS = '(?<![A-Za-z])(himself|him|his|he|yourself|yours|your|you)(?![A-Za-z])';
+  var PRONOUN_KIND = 'pronoun', PRONOUN_NOTE = 'pronoun for God';
+  var PRONOUN_ROWS_MAX = 60;
+  var SENTENCE_START_BEFORE_RE = /(?:[.!?…]["”'’)\]]*[ \t]+|\n[ \t]*)["“'‘(\[]*$/;
+  // Every such pronoun in a run of text, in order: where it starts, and the word as written.
+  function pronounsIn(text) {
+    var out = [], re = new RegExp(GOD_PRONOUNS, 'gi'), m;
+    text = String(text == null ? '' : text);
+    while ((m = re.exec(text))) out.push({ at: m.index, word: m[0] });
+    return out;
+  }
+  function startsSmall(word) { var c = word.charAt(0); return c !== c.toUpperCase(); }
+  function samePronouns(a, b) {
+    return a.length === b.length && a.every(function (p, i) { return p.word.toLowerCase() === b[i].word.toLowerCase(); });
+  }
+  // An edit that puts a capital on one of these pronouns: the edit without those capitals, or null when it has none.
+  // The capital that starts a new sentence inside the edit is a sentence's, not a pronoun's, and stays.
+  function withoutPronounCapitals(find, replace) {
+    var a = pronounsIn(find), b = pronounsIn(replace), out = String(replace), any = false;
+    if (!b.length || !samePronouns(a, b)) return null;
+    b.forEach(function (p, i) {
+      if (!startsSmall(a[i].word) || startsSmall(p.word)) return;
+      if (p.at > 0 && SENTENCE_START_BEFORE_RE.test(out.slice(0, p.at))) return;
+      out = out.slice(0, p.at) + p.word.charAt(0).toLowerCase() + out.slice(p.at + 1);
+      any = true;
+    });
+    return any ? out : null;
+  }
+  // Takes the pronoun capitals out of a list of edits. Returns them as places for capitalizePronouns: the words as the
+  // edit pass wants them (`want`), and the words the edit was written against (`alt`), for an edit that is not applied.
+  function holdPronounCapitals(edits) {
+    var places = [];
+    (edits || []).forEach(function (e) {
+      if (!e || typeof e !== 'object') return;
+      var find = String(e.find || ''), replace = String(e.replace || ''), kept = withoutPronounCapitals(find, replace);
+      if (kept == null) return;
+      places.push({ want: replace, alt: find });
+      e.replace = kept;
+    });
+    return places;
+  }
+  // The run of text a place names, or null. The words must be the transcript's own, in order: only capitals,
+  // punctuation and how a number is written may differ. Nothing is placed by a near miss, because a capital on the
+  // wrong "he" is worse than one left small.
+  function pronounRun(text, run, cursor) {
+    if (!String(run || '').trim()) return null;
+    var hit = locate(text, run, cursor, true);
+    if (!hit) {
+      var near = nearWords(text, run, cursor, text.length) || (cursor ? nearWords(text, run, 0, text.length) : null);
+      if (near && !near.missed) hit = near;
+    }
+    return hit;
+  }
+  // `places` are in the order of the transcript. Returns the text with the capitals made, how many were made, how
+  // many fell inside a quotation and were left, and the places that could not be found.
+  function capitalizePronouns(text, places, verses, intoEdits) {
+    var quotes = quotedSpans(text, verses), mark = {}, runs = [], lost = [], made = 0, quoted = 0;
+    function inQuote(at) { return quotes.some(function (q) { return at >= q[0] && at < q[1]; }); }
+    var cursor = 0;
+    (places || []).forEach(function (p) {
+      var want = pronounsIn(p.want);
+      if (!want.some(function (w) { return !startsSmall(w.word); })) return;              // no capital asked for
+      var hit = pronounRun(text, p.want, cursor) || pronounRun(text, p.alt, cursor);
+      var have = hit ? pronounsIn(text.slice(hit.start, hit.end)) : null;
+      if (!have || !samePronouns(want, have)) { lost.push({ find: String(p.alt || p.want), replace: String(p.want), kind: PRONOUN_KIND, note: PRONOUN_NOTE }); return; }
+      var any = false;
+      want.forEach(function (w, i) {
+        var at = hit.start + have[i].at;
+        if (startsSmall(w.word) || !startsSmall(have[i].word) || mark[at]) return;
+        if (inQuote(at)) { quoted += 1; return; }
+        mark[at] = 1; made += 1; any = true;
+      });
+      if (any) runs.push(hit);
+      cursor = Math.max(cursor, hit.start);
+    });
+    if (!made) return { text: text, made: 0, quoted: quoted, lost: lost };
+    var out = '', pos = 0;
+    Object.keys(mark).map(Number).sort(function (a, b) { return a - b; }).forEach(function (at) {
+      out += text.slice(pos, at) + text.charAt(at).toUpperCase(); pos = at + 1;
+    });
+    out += text.slice(pos);
+    runs.sort(function (a, b) { return a.start - b.start; });
+    var rows = 0, more = 0, last = -1;
+    runs.forEach(function (r) {
+      if (r.start < last) return;                                                         // two places that name the same words
+      last = r.end;
+      if (rows < PRONOUN_ROWS_MAX) { rows += 1; intoEdits.push({ find: text.slice(r.start, r.end), replace: out.slice(r.start, r.end), kind: PRONOUN_KIND, note: PRONOUN_NOTE }); } else more += 1;
+    });
+    if (more) intoEdits.push({ find: '(' + more + ' more)', replace: '', kind: PRONOUN_KIND, note: 'further pronouns for God capitalized' });
+    return { text: out, made: made, quoted: quoted, lost: lost };
+  }
+
   // A number spelled out on either side of a reference colon becomes digits. Each distinct fix is one visible row.
   function fixReferences(text, intoEdits) {
     var seen = {};
@@ -1076,6 +1190,7 @@
     add(c.verseFixes, 'mishearing fixed inside a verse', 'mishearings fixed inside a verse');
     add(c.joins, 'paragraph break closed', 'paragraph breaks closed');
     add(c.numbers, 'number written in digits', 'numbers written in digits');
+    add(c.pronouns, 'pronoun for God capitalized', 'pronouns for God capitalized');
     add(c.verses, 'verse found', 'verses found');
     add(c.misquotes, 'quotation for the teacher', 'quotations for the teacher');
     add(c.nonsense, 'sentence to double-check', 'sentences to double-check');
@@ -1164,6 +1279,8 @@
       });
       var before = answerFromRows(keptAll), after = answerFromRows(parsed.rows);
       before.edits.concat(after.edits).forEach(function (e) { if (!written || e.source !== 'script') delete e.source; });
+      // SOURCE-OF-TRUTH 6: a capital on a pronoun for God is made by the page, last, so none lands in a quotation (4.2).
+      var fromEdits = holdPronounCapitals(before.edits).concat(holdPronounCapitals(after.edits));
       var g1 = guardEdits(before.edits, prepared), g2 = guardEdits(after.edits, prepared);                // 4.1: only what keeps the speaker's words
       var review = written ? scriptPunctuation(written.text) : null;                                      // 4.9: punctuation the written script already agrees with stays
       var r1 = applyEdits(prepared.slice(0, plan.at), g1.ok, review), r2 = applyEdits(prepared.slice(plan.at), g2.ok, review);
@@ -1172,6 +1289,18 @@
       var applied = local.concat(changed);
       var text = endSentences(fixCapitals(applyJoins(r1.text + r2.text, before.joins.concat(after.joins), applied, prepared), applied), applied);
       var verses = cleanVerses(before.verses.concat(after.verses));
+      // Before the numbers, so the words the edit pass copied are still as it saw them. A fault here leaves the pronouns as they were.
+      var pronouns = { made: 0, quoted: 0, lost: [] };
+      try {
+        var pronounRows = [];
+        pronouns = capitalizePronouns(text, fromEdits, verses, pronounRows);
+        text = pronouns.text; applied = applied.concat(pronounRows);
+        // An edit that could not be placed is listed once, as the edit pass wrote it, not a second time for its capital.
+        pronouns.lost.forEach(function (p) {
+          var same = unplaced.filter(function (u) { return u.find === p.find; })[0];
+          if (same) same.replace = p.replace; else unplaced.push(p);
+        });
+      } catch (err) { pronouns = { made: 0, quoted: 0, lost: [] }; console.warn('Scriptorium: the pronouns for God in this guide could not be capitalized', err); }
       // SOURCE-OF-TRUTH 6: numbers said outside a quotation are written in digits, and a numbered book in its form.
       // Last, because it needs to know where the quotations are. A fault here leaves the numbers as they were said.
       var numberRows = [];
@@ -1184,12 +1313,13 @@
         misheard: changed.filter(function (e) { return e.kind === 'misheard'; }).length,
         verseFixes: changed.filter(function (e) { return e.kind === 'verse-fix'; }).length,
         joins: applied.filter(function (e) { return e.kind === 'paragraph'; }).length,
-        numbers: numberRows.length,
+        numbers: numberRows.length, pronouns: pronouns.made,
         verses: verses.length, misquotes: misquotes.length, nonsense: nonsense.length
       });
       if (unplaced.length > 2) summary += ' ' + unplaced.length + ' suggested changes could not be placed and are listed below for a hand check — Redo this one if that seems like too many.';
       if (held.length) summary += ' ' + held.length + ' suggested change' + plural(held.length) + ' would have altered the speaker’s words and ' + (held.length === 1 ? 'was' : 'were') + ' not applied — listed below.';
       if (kept.length) summary += ' ' + kept.length + ' suggested punctuation change' + plural(kept.length) + ' ' + (kept.length === 1 ? 'was' : 'were') + ' not applied, because the written script punctuates the passage the way the transcript already does — listed below.';
+      if (pronouns.quoted) summary += ' ' + pronouns.quoted + ' pronoun' + plural(pronouns.quoted) + ' inside a quotation ' + (pronouns.quoted === 1 ? 'was' : 'were') + ' left as written there.';
       if (unreadable.length) summary += ' ' + unreadable.length + ' line' + plural(unreadable.length) + ' of the answer could not be read and ' + (unreadable.length === 1 ? 'was' : 'were') + ' not applied — listed below.';
       if (writtenNote) summary += ' ' + writtenNote;
       // 4.4: a guide put together from more than one answer says so. The editor sometimes goes back for a fix it had
