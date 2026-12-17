@@ -139,7 +139,10 @@ Inside a Bible quotation, the only permitted change is a word Descript got
 wrong by sound — "the land of us" to "the land of Uz", "the sabians" to "the
 Sabeans". Wording, word order, capitalization, and punctuation inside a verse
 are left exactly as they are, including punctuation that looks wrong. Bible
-translations read oddly on purpose.
+translations read oddly on purpose. The NIV and the ESV print "he" and "him"
+for God in small letters, and so does a verse quoted here: the capital this
+tool gives a pronoun for God in the speaker's own words (6) is never put
+inside a quotation, and the page sees to that itself.
 
 A different word that means the same thing is not a mishearing. A teacher who
 said "wine vinegar" is not corrected to "sour wine" because another
@@ -391,7 +394,8 @@ tool. The instructions cover, in this order of priority:
    questions. Commas for direct address, introductory phrases, interrupting
    phrases, and lists with the serial comma. Hyphenated compound modifiers.
    Flawless capitalization, including every sentence that starts lowercase
-   after a pause. Numbers that take judgment written in digits: a reference
+   after a pause. A capital on each pronoun that stands for God, Jesus or
+   the Holy Spirit in the speaker's own words (6). Numbers that take judgment written in digits: a reference
    said as bare numbers, a numbered book, a year, a time (6). Run-on sentences broken up using punctuation only, never new
    words. Dashes only where they do grammatical work. Delivery cues such as
    `[HOOK]`, stray pause marks, and standalone section labels removed.
@@ -435,6 +439,13 @@ page, after the answer, so the edit pass spends no rows on it and none can be
 missed. A number that depends on meaning — a bare pair that is a chapter and
 verse, a year, a time, whether "first John" is the book — is the edit
 pass's, and the page's own check lets those changes through.
+
+A pronoun for God is split the same way. Whether "he" is Jesus or Peter
+depends on meaning, so the edit pass says where: its edit has the capital on.
+The capital itself is the page's doing. The page takes it out of the edit,
+whatever else that edit changes, and makes it itself: the first letter of that
+pronoun and nothing else, last, once it knows where the quotations are, so
+none lands inside one (4.2).
 
 The answer comes back as plain rows, one change to a line, in the order of
 the transcript, not as one JSON document. A JSON answer is all-or-nothing:
@@ -498,6 +509,23 @@ This is the published format, taken from the Luke 1 model:
   - a number written with a capital in the middle of a sentence, which is
     part of a name ("the Twelve", "the Ten Commandments");
   - words that are not a count: "hundreds", "a couple", "a dozen", fractions.
+- A pronoun that stands for God the Father, Jesus or the Holy Spirit is
+  written with a capital in the speaker's own words: He, Him, His, Himself,
+  and You, Your, Yours, Yourself where the speaker is speaking to God. This
+  is Through the Word's house style, decided by the team (Noah, 2026-12-17).
+  - Never inside a quoted verse, which stays as the Bible prints it (4.2).
+    Nor inside any other double quotation marks: a quotation may be
+    Scripture the page has not placed, and a pronoun left small there is the
+    smaller mistake. A person can still capitalize one there by hand.
+  - The same words for anyone else stay small. When it is not clear who is
+    meant, the pronoun is left as it is.
+  - A pronoun already written with a capital is left alone, wherever it is.
+    The tool never takes a capital off.
+  - The written script does not settle it either way. A small letter in the
+    written script does not keep the capital out of the transcript, and the
+    written script itself is never edited (4.9).
+  - Only the capital changes. Each place is a row in the change table (4.4),
+    so a capital on the wrong "he" can be seen and undone.
   Two numbers said one straight after the other ("three twenty-four",
   "nineteen eighty-four") may be a reference, a year or a time. Which it is
   depends on meaning, so that is the edit pass's to settle; the page leaves
