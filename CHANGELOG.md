@@ -4,7 +4,7 @@
 
 `SOURCE-OF-TRUTH.md` was amended first, in its own commit (4.2, 5, 6). The artifact's connector list does not change. The instructions sent with a guide grow by one line, 281 characters, and 33 more when the guide has a written script.
 
-Not yet published.
+Published 2026-12-17. To go back: publish `dist/index.html` from the tag `v1.15.0`, which is byte for byte what was live before.
 
 What happened
 - Some "he" and "him" for Jesus came out small and some with a capital, in the same guide. There was no rule: the tool wrote God, Lord and Holy Spirit with a capital, and left every pronoun as Descript had it.
